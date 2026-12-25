@@ -182,8 +182,8 @@ internal partial class ChatWindow {
         Grant(FakeWindow(1,"notepad",@"C:\Demo\notepad.exe","工作便签"));
         Grant(FakeWindow(2,"mspaint",@"C:\Demo\mspaint.exe","未命名"));
         // Lay out the scrolling sheet at the capture height before taking the snapshot.
-        GlassRoot.Measure(new Size(452,1270));GlassRoot.Arrange(new Rect(0,0,452,1270));GlassRoot.UpdateLayout();
-        Sheet.InvalidateScrollInfo();Sheet.InvalidateMeasure();Render("work",452,1270);
+        GlassRoot.Measure(new Size(452,1330));GlassRoot.Arrange(new Rect(0,0,452,1330));GlassRoot.UpdateLayout();
+        Sheet.InvalidateScrollInfo();Sheet.InvalidateMeasure();Render("work",452,1330);
         opt.AssistantMode=false;tasks=null;RefreshModePage();Render("companion",452,510);
         Dismiss(null,null);Render("compact",380,510);
         engine.Dispose();vectors.Dispose();sysIcon.Dispose();

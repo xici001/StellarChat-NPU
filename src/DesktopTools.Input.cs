@@ -92,6 +92,7 @@ internal static partial class DesktopTools {
             throw new InvalidOperationException("一次最多输入 1200 字，支持换行和制表符。");
         ct.ThrowIfCancellationRequested();
         var start=Frame(target);
+        if(HigherPermission(target))throw new InvalidOperationException("目标程序的 Windows 权限更高，无法发送鼠键操作。请手动完成这一步。");
         nint foreground=GetForegroundWindow();
         var previousApp=target.Previous;target.Previous=null;
         if(foreground!=target.Handle){

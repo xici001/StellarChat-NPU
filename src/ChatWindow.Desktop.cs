@@ -18,6 +18,22 @@ internal partial class ChatWindow {
             var revoke=new Button{Content="撤销",Style=(Style)FindResource("Chip"),Padding=new Thickness(9,4,9,4),Margin=new Thickness(6,0,0,0)};
             revoke.Click+=(_,_)=>RevokeApplication(file);
             DockPanel.SetDock(revoke,Dock.Right);row.Children.Add(revoke);
+            Button ActionButton(string title,string tip){
+                var b=new Button{Content=title,ToolTip=tip,Style=(Style)FindResource("Chip"),Padding=new Thickness(8,4,8,4),Margin=new Thickness(5,0,0,0)};
+                DockPanel.SetDock(b,Dock.Right);row.Children.Add(b);return b;
+            }
+            var alias=ActionButton("别名","为这个程序设置方便称呼的名字");
+            alias.Click+=(_,_)=>{
+                AliasEditor.Tag=file;AliasEditor.Visibility=Visibility.Visible;
+                AliasText.Text=name;AliasText.Focus();AliasText.SelectAll();
+            };
+            var start=ActionButton("启动","打开或切换到此软件，不点击游戏按钮");
+            start.Click+=async (_,_)=>{
+                if(busy||openingApp||!opt.AssistantMode||!allowedApps.ContainsKey(file))return;
+                PickerHint.Text="正在启动 "+name+"…";
+                try{PickerHint.Text=await RunLaunch(new("打开应用",name),null,PickerHint,life.Token,file);}
+                catch(OperationCanceledException){}catch{PickerHint.Text="启动失败，请检查程序路径和系统权限。";}
+            };
             bool active=string.Equals(desktopTarget?.Executable,file,StringComparison.OrdinalIgnoreCase);
             var choose=new Button{Style=(Style)FindResource("Chip"),Padding=new Thickness(8,4,8,4),Margin=new Thickness(0),
                 HorizontalContentAlignment=HorizontalAlignment.Stretch,ToolTip=file+"\n点击切换目标窗口",
@@ -35,6 +51,18 @@ internal partial class ChatWindow {
         DesktopHint.Text=$"已允许 {allowedApps.Count} 个软件，仅本次运行有效。"+
             (FullMode?"完全权限下只操作列表内的软件，不弹窗。":allowAppRequests?"新软件需先获得你的授权。":"只操作列表内的软件。")+
             "会占用实际鼠键，按 Esc 停止。";
+    }
+    void CancelAlias(object sender,RoutedEventArgs e){
+        AliasEditor.Visibility=Visibility.Collapsed;AliasEditor.Tag=null;AliasText.Clear();
+    }
+    void ApplyAlias(object sender,RoutedEventArgs e){
+        if(AliasEditor.Tag is not string file||!allowedApps.ContainsKey(file)||busy)return;
+        string label=AliasText.Text.Trim();
+        if(!AppCatalog.SafeName(label)||allowedApps.Any(t=>t.Key!=file&&appNames.Matches(t.Key,t.Value,label))){
+            PickerHint.Text="请填写唯一的软件名，不要用路径或命令。";return;
+        }
+        allowedApps[file]=label;customLabels.Add(file);CancelAlias(null,null);UpdateDesktopPanel();
+        PickerHint.Text="可以说「帮我打开"+label+"」。游戏也可说「启动游戏"+label+"」。";
     }
     void ChangeAppRequest(object sender,RoutedEventArgs e){
         if(!FullMode)allowAppRequests=RequestApp.IsChecked==true;
@@ -59,37 +87,47 @@ internal partial class ChatWindow {
         if(current!=null)PickerHint.Text=Paths.Clip(current.Executable,110);
     }
     void Grant(DesktopTarget window){
-        allowedApps[window.Executable]=window.AppName;
+        if(!customLabels.Contains(window.Executable))allowedApps[window.Executable]=appNames.Label(window.Executable,window.AppName);
         desktopTarget=window;
         UpdateDesktopPanel();
     }
-    void GrantApplication(object sender,RoutedEventArgs e){
+    async void GrantApplication(object sender,RoutedEventArgs e){
         if(busy||!opt.AssistantMode||DesktopPicker.SelectedItem is not DesktopTarget selected)return;
+        if(selected.ProcessName.Equals("launcher_main",StringComparison.OrdinalIgnoreCase)){
+            try{
+                await IndexApplications(life.Token);
+                string entry=await Task.Run(()=>appNames.SignedEntry(selected.Executable),life.Token);
+                if(exiting||busy||!opt.AssistantMode||!ReferenceEquals(DesktopPicker.SelectedItem,selected))return;
+                if(entry!=null)appNames.Add(appNames.Label(entry,"launcher"),selected.Executable);
+            }catch(OperationCanceledException){return;}catch(TimeoutException){if(busy||exiting||!opt.AssistantMode||!ReferenceEquals(DesktopPicker.SelectedItem,selected))return;}
+        }
         if(!DesktopTools.Valid(selected)){RefreshTargets(null,null);PickerHint.Text="窗口已变化，请重新选择。";return;}
         Grant(selected);
     }
-    void PickApplication(object sender,RoutedEventArgs e){
+    async void PickApplication(object sender,RoutedEventArgs e){
         if(busy||!opt.AssistantMode)return;
         var dialog=new OpenFileDialog{Title="选择可操作的软件 · 仅本次运行",Filter="应用程序|*.exe",CheckFileExists=true};
         if(dialog.ShowDialog(this)!=true)return;
         string file=Path.GetFullPath(dialog.FileName);
-        if(!Path.GetExtension(file).Equals(".exe",StringComparison.OrdinalIgnoreCase)||file.StartsWith(@"\\")||
-           file.Equals(Environment.ProcessPath,StringComparison.OrdinalIgnoreCase)){PickerHint.Text="请选择其他本机应用程序的 .exe 文件。";return;}
-        allowedApps[file]=DesktopTools.AppName(Path.GetFileNameWithoutExtension(file));
+        if(!AppCatalog.LocalExe(file)){PickerHint.Text="请选择其他本机应用程序的 EXE 文件。";return;}
+        try{await IndexApplications(life.Token,true);}catch(OperationCanceledException){return;}catch(TimeoutException){}
+        if(exiting||busy||!opt.AssistantMode)return;
+        if(!customLabels.Contains(file))allowedApps[file]=appNames.Label(file,DesktopTools.AppName(Path.GetFileNameWithoutExtension(file)));
         var matches=DesktopTools.Windows().Where(t=>file.Equals(t.Executable,StringComparison.OrdinalIgnoreCase)).ToList();
         ShowWindows(matches,false);
         if(matches.Count==1)desktopTarget=matches[0];
-        else PickerHint.Text=matches.Count==0?"已允许。使用前请先打开软件。":"已允许。请选中需要操作的窗口。";
+        else PickerHint.Text=matches.Count==0?"已允许启动和操作。可以说「帮我打开"+allowedApps[file]+"」。":"已允许。请选中需要操作的窗口。";
         UpdateDesktopPanel();
     }
     void RevokeApplication(string file){
-        allowedApps.Remove(file);
+        allowedApps.Remove(file);customLabels.Remove(file);
+        if(AliasEditor.Tag as string==file)CancelAlias(null,null);
         if(desktopTarget?.Previous!=null&&!Granted(desktopTarget.Previous))desktopTarget.Previous=null;
         if(!Granted(desktopTarget))desktopTarget=null;
         UpdateDesktopPanel();
     }
     // Resolve by app identity first. Window text never grants access to another process.
-    static DesktopTarget MatchTarget(IEnumerable<DesktopTarget> windows,string arg,DesktopTarget current,out string failure){
+    static DesktopTarget MatchTarget(IEnumerable<DesktopTarget> windows,string arg,DesktopTarget current,out string failure,Dictionary<string,string> grants=null,AppCatalog index=null){
         failure=null;
         var parts=arg.Split(new[]{'|','｜'},2,StringSplitOptions.TrimEntries);
         string app=parts[0].Trim('"','“','”');
@@ -99,7 +137,7 @@ internal partial class ChatWindow {
             return same;
         }
         if(app.EndsWith(".exe",StringComparison.OrdinalIgnoreCase))app=app[..^4];
-        var hits=windows.Where(t=>t.Matches(app)&&(parts.Length<2||t.Title.Contains(parts[1],StringComparison.OrdinalIgnoreCase))).ToArray();
+        var hits=windows.Where(t=>(t.Matches(app)||grants!=null&&grants.TryGetValue(t.Executable,out var name)&&index.Matches(t.Executable,name,app))&&(parts.Length<2||t.Title.Contains(parts[1],StringComparison.OrdinalIgnoreCase))).ToArray();
         if(hits.Length==1)return hits[0];
         var preferred=hits.FirstOrDefault(t=>t.SameInstance(current));
         if(preferred!=null)return preferred;
@@ -119,17 +157,11 @@ internal partial class ChatWindow {
             if(proposed||!AllowAction("列出本机当前可见窗口的标题与进程名。",true))return NotGranted;
             return "可用窗口\n"+string.Join("\n",DesktopTools.Windows().Select(t=>t.ToString()))+"\n用「/选择软件 软件名」选定目标。";
         }
-        if(req.Verb=="打开应用"){
-            string name=req.Arg switch{"记事本"=>"notepad.exe","计算器"=>"calc.exe","画图"=>"mspaint.exe",_=>""};
-            if(name=="")return "可直接打开记事本、计算器或画图。其他软件请先打开再从工作台选择窗口。";
-            if(proposed||!Review("现在打开 Windows "+req.Arg+"？","打开应用"))return NotGranted;
-            using var process=Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,name)){UseShellExecute=false});
-            return "已请求打开"+req.Arg+"。用「/选择软件 "+req.Arg+"」选定目标。";
-        }
         if(req.Verb=="选择软件"){
             var old=desktopTarget;desktopTarget=null;
             if(old!=null)old.Previous=null;
-            var chosen=MatchTarget(preview?testTargets:DesktopTools.Windows(),req.Arg,old,out string problem);
+            await IndexApplications(token);
+            var chosen=MatchTarget(preview?testTargets:DesktopTools.Windows(),req.Arg,old,out string problem,allowedApps,appNames);
             if(chosen==null){UpdateDesktopPanel();return problem;}
             if(!Granted(chosen)&&!CanRequestApp){UpdateDesktopPanel();return BindHelp;}
             if(!AuthorizeApp(chosen,AskUser)){UpdateDesktopPanel();return NotGranted;}

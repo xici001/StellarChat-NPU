@@ -13,8 +13,8 @@
     <AssemblyName>StellarChat</AssemblyName>
     <RootNamespace>Aemeath</RootNamespace>
     <Product>星间来信</Product>
-    <Version>1.9.2</Version>
-    <InformationalVersion>1.9.2</InformationalVersion>
+    <Version>1.9.3</Version>
+    <InformationalVersion>1.9.3</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <DefineConstants>$(DefineConstants);VOICE_INPUT</DefineConstants>
     <ApplicationIcon Condition="Exists('app.ico')">app.ico</ApplicationIcon>

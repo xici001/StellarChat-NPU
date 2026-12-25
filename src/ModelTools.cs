@@ -1,9 +1,9 @@
 namespace Aemeath;
 
-// One model-generated, read-only call. A user's path narrows the grant. It never
-// substitutes for a missing model argument. A subsequent answer cannot call tools.
-internal sealed record ReadTool(string Name,string Verb,string Parameter,string Description){
-    internal static readonly ReadTool[] All={
+// Read queries and launches supply their own narrow schema. Validate the call
+// against the original request before executing it.
+internal sealed record ModelTool(string Name,string Verb,string Parameter,string Description){
+    internal static readonly ModelTool[] All={
         new("list_directory","目录","path","列出指定文件夹当前层的文件和子文件夹。工作区根用 .，明确给出的路径须原样使用。"),
         new("read_file","读取","path","读取一个指定文件的正文。整理、报告任务读取来源文件，不能读目标文件。"),
         new("find_files","找文件","query","在工作区按名称或通配符找文件。指定文件夹时格式为 文件夹 | 通配符。"),
@@ -13,7 +13,7 @@ internal sealed record ReadTool(string Name,string Verb,string Parameter,string 
         new("read_webpage","网页","url","读取指定网址或上一页结果编号。"),
         new("browse_page","浏览","target","在后台浏览器打开指定网址、链接编号、内容或返回。")
     };
-    internal static ReadTool[] For(string intent)=>intent switch{
+    internal static ModelTool[] For(string intent)=>intent switch{
         "整理" or "报告"=>All.Where(t=>t.Verb=="读取").ToArray(),
         "目录" or "读取" or "找文件" or "搜索"=>All.Where(t=>t.Verb is "目录" or "读取" or "找文件" or "搜索").ToArray(),
         "网页" or "浏览" or "联网"=>All.Where(t=>t.Verb is "网页" or "浏览" or "联网").ToArray(),
@@ -26,7 +26,7 @@ internal sealed record ReadTool(string Name,string Verb,string Parameter,string 
 
 // Compatible Chat Completions servers may split a function name or its arguments
 // across streamed deltas. Do not expose a partial call to the executor.
-internal sealed class ModelTools(ReadTool[] allowed){
+internal sealed class ModelTools(ModelTool[] allowed){
     internal sealed class Unsupported:Exception {}
     readonly StringBuilder name=new(),arguments=new(),id=new();
     internal string Observation;

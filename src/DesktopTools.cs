@@ -51,8 +51,17 @@ internal static partial class DesktopTools {
         "wechat" or "weixin"=>["微信","WeChat"],"notepad++"=>["Notepad++"],_=>[]
     };
     internal static string AppName(string name)=>Aliases(name).FirstOrDefault()??name;
-    static DesktopTarget Identify(nint h,bool own=false){
-        if(!IsWindow(h)||!IsWindowVisible(h)||!IsWindowEnabled(h)||IsIconic(h))return null;
+    [DllImport("kernel32.dll")]static extern Microsoft.Win32.SafeHandles.SafeProcessHandle OpenProcess(uint access,bool inherit,int pid);
+    [DllImport("kernel32.dll",CharSet=CharSet.Unicode)]static extern bool QueryFullProcessImageName(
+        Microsoft.Win32.SafeHandles.SafeProcessHandle handle,uint flags,StringBuilder text,ref uint length);
+    static string ImagePath(int id){
+        using var handle=OpenProcess(0x1000,false,id); // PROCESS_QUERY_LIMITED_INFORMATION
+        if(handle.IsInvalid)return null;
+        var name=new StringBuilder(2048);uint length=(uint)name.Capacity;
+        return QueryFullProcessImageName(handle,0,name,ref length)?name.ToString():null;
+    }
+    static DesktopTarget Identify(nint h,bool own=false,bool minimized=false){
+        if(!IsWindow(h)||!IsWindowVisible(h)||!IsWindowEnabled(h)||!minimized&&IsIconic(h))return null;
         if(DwmGetWindowAttribute(h,14,out int hidden,sizeof(int))==0&&hidden!=0)return null;
         GetWindowThreadProcessId(h,out int pid);
         if(pid<=0||pid==Environment.ProcessId&&!own)return null;
@@ -60,14 +69,14 @@ internal static partial class DesktopTools {
         try{
             using var p=Process.GetProcessById(pid);
             if(p.ProcessName.ToLowerInvariant() is "credentialuibroker" or "consent" or "logonui" or "lockapp" or "winlogon")return null;
-            string exe=p.MainModule?.FileName;
+            string exe=ImagePath(pid);
             if(string.IsNullOrEmpty(exe)||exe.StartsWith(@"\\")||!Path.IsPathFullyQualified(exe))return null;
             return new(h,pid,p.StartTime.Ticks,title.ToString().ReplaceLineEndings(" "),p.ProcessName){Executable=Path.GetFullPath(exe)};
         }catch{return null;}
     }
-    internal static List<DesktopTarget> Windows(){
+    internal static List<DesktopTarget> Windows(bool includeMinimized=false){
         var result=new List<DesktopTarget>();
-        EnumWindows((h,_)=>{var item=Identify(h);if(item!=null)result.Add(item);return result.Count<120;},0);
+        EnumWindows((h,_)=>{var item=Identify(h,false,includeMinimized);if(item!=null)result.Add(item);return result.Count<120;},0);
         return result;
     }
     internal static bool Valid(DesktopTarget target)=>target!=null&&target.SameInstance(Identify(target.Handle));

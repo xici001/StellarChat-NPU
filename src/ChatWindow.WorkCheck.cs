@@ -134,6 +134,7 @@ internal partial class ChatWindow {
             fullGrant=true;
             await VerifyReadTools(check,fake,root);
             await VerifyDesktopPlanner(check,fake);
+            await VerifyLaunch(check,fake);
             fake.Steps.Enqueue("""{"Verb":"目录","Arg":"."}""");
             fake.Steps.Enqueue("""{"Verb":"读取","Arg":"test.md"}""");
             fake.Steps.Enqueue("""{"Verb":"答复","Arg":"material-9817"}""");

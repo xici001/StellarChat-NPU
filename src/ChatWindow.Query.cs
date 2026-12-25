@@ -58,7 +58,7 @@ internal partial class ChatWindow {
         if(UsingApi&&RequiresReview(Permission,true,micReply)&&
             !confirm("先将你的问题和可用工具说明"+ModelLocation+"，由模型决定调用。此时尚未读取。实际结果会另行确认。\n\n"+problem,"请模型选择工具"))return NotGranted;
         ct.ThrowIfCancellationRequested();
-        var allowed=ReadTool.For(intent.Verb);
+        var allowed=ModelTool.For(intent.Verb);
         if(allowed.Length==0)throw new InvalidOperationException(ModelTools.Missing);
         var native=UsingApi?new ModelTools(allowed):null;
         var transport=preview?apiTestTransport:null;

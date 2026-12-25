@@ -129,7 +129,11 @@ internal partial class ChatWindow {
     }
     async Task<string> RunAgent(WorkRequest request,TextBlock bubble,CancellationToken cancel,Func<string,string,bool> shareResult){
         bool computer=request.Verb=="电脑";
-        if(computer&&allowedApps.Count==0&&!CanRequestApp)return BindHelp;
+        var initial=WorkRequest.Parse(request.Arg);
+        if(initial?.Launch==true)return await RunLaunch(initial,request.Arg,bubble,cancel);
+        var prefix=Regex.Split(request.Arg,@"(?:，|,|然后|再帮我|接着|并且|并输入|并点击)")[0];
+        var launch=prefix.Length<request.Arg.Length?WorkRequest.LaunchIntent(prefix):null;
+        if(computer&&allowedApps.Count==0&&!CanRequestApp&&launch==null)return BindHelp;
         if(desktopTarget!=null)desktopTarget.Previous=null;
         bool selected=false,observed=false;
         int maxSteps=computer?12:6;
@@ -150,6 +154,7 @@ internal partial class ChatWindow {
             ct.ThrowIfCancellationRequested();
             WorkRequest next;
             string input=ContextBudget.TaskInput(request.Arg,AvailableTools(computer,selected,observed),history,observations);
+            if(launch!=null&&i==0)input+="\n用户明确要求先启动软件。第一步只可调用 "+JsonSerializer.Serialize(launch,Paths.Fmt)+"，然后选择软件并观察控件。";
             if(i==maxSteps)input+="\n已到上限。只能输出答复。";
             try{next=WorkRequest.Proposal(await WorkModel(Planner,input,bubble,ct,1000));}
             catch(InvalidOperationException) when(last!=""){return Answer("已停止规划，模型没有返回有效的下一步或分析。");}
@@ -157,14 +162,15 @@ internal partial class ChatWindow {
                 if(computer&&!observed)return Answer("模型尚未检查目标窗口，本轮没有继续操作。请明确软件名和操作目标。");
                 return Answer(next.Arg==""?"模型没有给出具体答复。":next.Arg);
             }
-            if(i==maxSteps||computer&&!next.Desktop||next.Verb is "窗口" or "打开应用")
+            if(i==maxSteps||computer&&!next.Desktop||next.Verb=="窗口"||next.Launch&&(i!=0||!SameLaunch(launch,next)))
                 return Answer("已停止，未授权此步骤或达到步数上限。");
-            if(next.Desktop&&next.Verb!="选择软件"&&(!selected||!Granted(desktopTarget)||!observed&&next.Verb!="控件"))
+            if(next.Desktop&&!next.Launch&&next.Verb!="选择软件"&&(!selected||!Granted(desktopTarget)||!observed&&next.Verb!="控件"))
                 return Answer("已停止。助手必须先选择目标软件并查看控件，再操作鼠键。");
             if(!seen.Add(next)&&next.Verb is not ("控件" or "滚动" or "横滚" or "选择软件" or "按键" or "相对移动"))return Answer("已阻止重复操作。");
             if(next.Verb is "写入" or "报告" or "完成" or "待办" or "提醒" or "稍后"&&!Review(next.Verb+"\n"+next.Arg,"核对助手拟执行的操作"))return Answer(NotGranted);
             bubble.Text=$"第 {i+1} 步 · {next.Verb}";orb?.Tail(true);
-            last=await RunWork(next,bubble,ct,true);
+            last=next.Launch?await RunLaunch(launch,null,bubble,ct):await RunWork(next,bubble,ct,true);
+            if(next.Launch&&(launch.Verb=="启动游戏"||!Granted(desktopTarget)||!appNames.Matches(desktopTarget.Executable,allowedApps[desktopTarget.Executable],launch.Arg)))return Answer(last);
             if(last==NotGranted||last.StartsWith("工作台 ·")||last.StartsWith("内置文件工具已关闭"))return Answer(last);
             shortLog.Add(next.Verb);
             history.Add(next.Verb+" "+Paths.Clip(next.Arg,110));

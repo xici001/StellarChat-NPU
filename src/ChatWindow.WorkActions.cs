@@ -6,7 +6,7 @@ internal partial class ChatWindow {
         "/找文件 *.docx　/搜索 交付时间\n/读取 会议.docx　/整理 会议.docx | 列出分工\n"+
         "/写入 便签.md | 正文\n/替换 便签.md | 原文 | 新文字\n/报告 周报.docx | 本周进度.txt\n/工作 用一句话描述需求\n/目录 文件夹路径\n"+
         "/命令 Get-Date　/联网 关键词　/网页 URL\n/浏览 URL　/知识库 关键词　/插件　/MCP\n"+
-        "/窗口　/选择软件 记事本　/控件　/点击 #1\n/输入 你好　/按键 Ctrl+A　/长按 A 500\n/滚动 3　/横滚 -2　/拖动 100 100 500 500\n/电脑 在记事本中输入你好";
+        "/打开应用 记事本　/启动游戏 游戏名\n/窗口　/选择软件 记事本　/控件　/点击 #1\n/输入 你好　/按键 Ctrl+A　/长按 A 500\n/滚动 3　/横滚 -2　/拖动 100 100 500 500\n/电脑 在记事本中输入你好";
     const string NotGranted="已取消这次操作。";
     static bool RequiresReview(WorkPermission mode,bool outside,bool voice)=>
         mode!=WorkPermission.Full&&(voice||mode==WorkPermission.Ask||outside);
@@ -37,6 +37,7 @@ internal partial class ChatWindow {
             if(verb=="工作台")return WorkHelp;
             if((!proposed&&request.Query)||verb is "整理" or "报告")
                 return await RunQuery(request,question??("/"+verb+" "+arg),bubble,token,Review);
+            if(request.Launch)return proposed?NotGranted:await RunLaunch(request,question,bubble,token);
             if(request.Desktop){
                 try{return await RunDesktop(request,proposed,token);}
                 catch(Exception ex) when(ex is not OperationCanceledException){

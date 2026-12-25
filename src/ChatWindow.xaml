@@ -354,6 +354,12 @@
             </DockPanel>
             <TextBlock Name="PickerHint" Style="{StaticResource Desc}" Text="选中窗口后点「允许」，也可通过 EXE 添加多个软件。"/>
             <StackPanel Name="GrantedList" Margin="0,6,0,0"/>
+            <DockPanel x:Name="AliasEditor" Visibility="Collapsed" Margin="0,5,0,3">
+             <Button DockPanel.Dock="Right" Style="{StaticResource Chip}" Content="取消" Margin="5,0,0,0" Click="CancelAlias"/>
+             <Button DockPanel.Dock="Right" Style="{StaticResource Chip}" Content="确定" Margin="5,0,0,0" Click="ApplyAlias"/>
+             <TextBox Name="AliasText" Height="30" MaxLength="40" VerticalContentAlignment="Center" AutomationProperties.Name="本次运行的软件别名"/>
+            </DockPanel>
+            <TextBlock Style="{StaticResource Desc}" Text="试试「打开记事本」或「启动游戏鸣潮」。重名可设别名。"/>
             <CheckBox Name="RequestApp" Content="允许模型按需申请软件授权" IsChecked="True" Click="ChangeAppRequest" Margin="0,6,0,2"/>
             <TextBlock Name="DesktopHint" Style="{StaticResource Desc}" TextWrapping="Wrap"/>
            </StackPanel>
@@ -385,6 +391,7 @@
            <Button Style="{StaticResource Chip}" Content="写报告" Click="WorkExample" Tag="/报告 周报.docx | "/>
           </WrapPanel>
           <WrapPanel Margin="0,7,0,0">
+           <Button Style="{StaticResource Chip}" Content="启动软件" Click="WorkExample" Tag="/打开应用 "/>
            <Button Style="{StaticResource Chip}" Content="目录" Click="WorkExample" Tag="/目录 "/>
            <Button Style="{StaticResource Chip}" Content="命令" Click="WorkExample" Tag="/命令 "/>
            <Button Style="{StaticResource Chip}" Content="知识库" Click="WorkExample" Tag="/知识库 "/>

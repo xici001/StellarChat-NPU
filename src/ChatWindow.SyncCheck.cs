@@ -20,6 +20,9 @@ internal partial class ChatWindow {
             new WindowInteropHelper(this).EnsureHandle();Show();await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
             speech.TestingSilent=true;
             VerifyAvatars(Check);
+            if(Environment.GetCommandLineArgs().Contains("--launcher-check")){
+                await VerifyLauncherSetup(Check);Log("PASS");return;
+            }
             if(Environment.GetCommandLineArgs().Contains("--desktop-plan-test")){
                 await VerifyLocalDesktop(Check);
                 Log("PASS");return;
