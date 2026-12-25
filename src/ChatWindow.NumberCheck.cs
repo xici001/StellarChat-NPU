@@ -23,7 +23,7 @@ internal partial class ChatWindow {
         }
         check(SpeechNumbers.Prepare("12,345.60",false).Voice=="12,345.60","non-Chinese voice retains original input");
         check(true,$"Chinese number readings {examples.Length} cases");
-        check(new SpokenPart("","１２，３４５．０６").HasWords,"standalone full-width number is speakable");
+        check(SpeechNumbers.Prepare("１２，３４５．０６").HasWords,"standalone full-width number is speakable");
         foreach(string number in new[]{"12,345.60 元","１２，３４５．６０元","9,876,543.21元"}){
             string prefix="把这一个月的清单都加起来一共是";
             string whole=prefix+number+"。";

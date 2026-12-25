@@ -22,6 +22,11 @@ internal partial class ChatWindow {
     }
     void RefreshThinking(){
         void Update(ToggleButton b){
+            if(UsingApi){
+                b.IsChecked=false;b.IsEnabled=false;b.Content="API";
+                b.ToolTip="思考由 API 模型控制。切回本地后恢复原思考开关。";
+                return;
+            }
             b.IsChecked=opt.Thinking;
             b.IsEnabled=!busy||ThinkingNow;
             b.Content=ThinkingNow?"跳过":"思考";
@@ -37,6 +42,7 @@ internal partial class ChatWindow {
     }
     async Task<string> Reply(List<Line> messages,Action<string> stream,CancellationToken ct,bool image,int limit,
                              bool precise,bool think,TextBlock bubble){
+        if(UsingApi)return await ModelApi.Send(opt.Api,messages,stream,ct,preview?apiTestTransport:null);
         if(!think)return await engine.Send(messages,stream,ct,image,limit,precise);
         await engine.Ready(ct);
         ct.ThrowIfCancellationRequested();

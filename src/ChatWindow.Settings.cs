@@ -20,6 +20,7 @@ internal partial class ChatWindow {
         if(Confirming){CancelDeletion(null,null);return;}
         if(InManager){LeaveManager();return;}
         if(previewing)StopSpeech(false);
+        CancelProbe();ApiSecret.Clear();
         Overlay.Visibility=Visibility.Collapsed;Main.IsEnabled=true;Input.Focus();
     }
     void ListCards(string selected){
@@ -47,19 +48,26 @@ internal partial class ChatWindow {
         Nick.Text=opt.CallMe;Preferences.Text=opt.Custom;ReplyStyle.SelectedItem=opt.Style;
         UseMemory.IsChecked=opt.Remember;Proactive.IsChecked=opt.Reach;FromHour.SelectedIndex=opt.QuietFrom;ToHour.SelectedIndex=opt.QuietTo;
         Accompany.Content=watchUntil>DateTime.Now?"停止看屏陪伴":"开启 30 分钟看屏陪伴";
-        EyeHelp.Text="点「看屏幕」"+(hot?"或按 Ctrl + Alt + S":"")+"框选，确认发送后仅在本机识别。截图不写入聊天库，问答文字保存在本地。限时看屏需单独开启。";
+        LoadProvider();
         var current=Process.GetCurrentProcess();
         double usage=(engine.LastMemory+current.WorkingSet64)/1073741824d;
         string stats=engine.First>0?$"正文首字约 {engine.First:F2} 秒"+(engine.Tps>0?$"   ·   {engine.Tps:F1} tokens/s":""):"对话后显示最近一次推理速度";
         usage+=speech.WorkingSet/1073741824d;
-        Info.Text=$"Qwen3.5-{engine.Size}  ·  {engine.Device}  ·  "+(engine.Loaded?"已加载":"待机")+"\n"+stats+$"\n应用合计工作集约 {usage:F2} GiB（含共享页）\n"+(vectors.Error?"本地关键词检索":"BGE 中文检索  ·  本地 SQLite")+(speech.Loaded?"  ·  语音 "+speech.ActiveDevice:"");
+        string currentModel=UsingApi?"API · "+opt.Api.Model:$"Qwen3.5-{engine.Size}  ·  {engine.Device}  ·  "+(engine.Loaded?"已加载":"待机")+"\n"+stats;
+        Info.Text=currentModel+$"\n应用合计工作集约 {usage:F2} GiB（含共享页）\n"+(vectors.Error?"本地关键词检索":"本地 SQLite")+(speech.Loaded?"  ·  语音 "+speech.ActiveDevice:"");
         Panel(true);
     }
     async void ApplyClick(object s,RoutedEventArgs e){
         if(Cards.SelectedIndex<0||busy||Models.SelectedIndex<0)return;
         string size=Engine.Sizes[Models.SelectedIndex];
         string device=TargetDevice;
-        if(!Engine.Available(size,device)&&(size!=engine.Size||device!=engine.Device)){ErrorSetting("请先安装所选设备的引擎与模型。");return;}
+        bool api=Provider.SelectedIndex==1,wasApi=UsingApi;
+        if(!api&&!Engine.Available(size,device)&&(wasApi||size!=engine.Size||device!=engine.Device)){ErrorSetting("请先安装所选设备的引擎与模型。");return;}
+        ApiOptions nextApi=opt.Api;
+        if(api){
+            try{nextApi=ReadApi();}
+            catch(InvalidOperationException error){ApiResult.Text=error.Message;ApiResult.BringIntoView();return;}
+        }
         var role=new Card(RoleName.Text.Trim(),RoleBio.Text.Trim(),RoleTraits.Text.Trim(),RoleScene.Text.Trim(),RoleFirst.Text.Trim(),RoleExamples.Text.Trim());
         if(role.Name==""||role.Bio+role.Traits==""){ErrorSetting("请填写角色名字，并至少保留一项身份或性格。");return;}
         if(UseSpeech.IsChecked==true&&Voices.SelectedItem==null){ErrorSetting("请先选择可用的音色。");return;}
@@ -68,7 +76,11 @@ internal partial class ChatWindow {
         string key=choices.Keys.ElementAt(Cards.SelectedIndex);
         next.Edited=role==originalRole?null:role;
         bool refresh=old!=key||next.Edited!=opt.Current.Edited;
-        bool switchModel=size!=engine.Size||engine.Device!=device;
+        bool switchModel=!api&&(size!=engine.Size||engine.Device!=device);
+        bool changeRoute=wasApi!=api||api&&(opt.Api.Address!=nextApi.Address||opt.Api.AllowImage!=nextApi.AllowImage);
+        if(changeRoute){ReleaseTool(false);StopWatch();lastLook=default;DetachClick(null,null);}
+        if(api)engine.Stop();
+        opt.Api=nextApi;opt.Api.Enabled=api;
         StopSpeech(switchModel||!next.Speak||next.Voice!=opt.Current.Voice||next.SpeechDevice!=opt.Current.SpeechDevice||old!=key);
         opt.Preload=Preload.IsChecked==true;
         opt.InputMode=Math.Clamp(InputMode.SelectedIndex,0,2);
@@ -84,7 +96,8 @@ internal partial class ChatWindow {
             SetCard();
         }
         Dismiss(null,null);
-        RefreshSpeech();
+        SetStatus();
+        if(api)return;
         if(switchModel&&!engine.Loaded&&!opt.Preload&&!preview){
             engine.Select(size,device);opt.ModelSize=size;opt.Backend=device;opt.Save();SetStatus();
         }else if(switchModel||(opt.Preload&&!engine.Loaded&&!preview))await SwitchModel(size,device);
@@ -158,7 +171,9 @@ internal partial class ChatWindow {
         }
         Render("first");Bubble("今天改了六遍方案，最后又换回原来的。",true,DateTime.Now);
         Bubble("六遍诶……那句「还是第一版好」听着真的好委屈。先让我抱一会儿。",false,DateTime.Now);
-        Render("chat");SettingsClick(null,null);Render("settings");MemoryClick(null,null);Render("memory");
+        Render("chat");SettingsClick(null,null);Render("settings");
+        Provider.SelectedIndex=1;ApiAddress.Text="https://api.example.com/v1";ApiModel.Text="example-chat";Render("api");
+        Provider.SelectedIndex=0;MemoryClick(null,null);Render("memory");
         Dismiss(null,null);Render("compact",380,510);
         engine.Dispose();vectors.Dispose();sysIcon.Dispose();
     }

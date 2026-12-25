@@ -274,13 +274,35 @@
       <ScrollViewer Name="Sheet" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <StackPanel Margin="0,0,9,6">
          <StackPanel x:Name="Settings">
-          <TextBlock Style="{StaticResource H2}" Text="对话与看屏" Margin="0,5,0,7"/>
+            <TextBlock Style="{StaticResource H2}" Text="对话模型" Margin="0,5,0,7"/>
+            <ComboBox Name="Provider" Height="32" Margin="0,0,0,9" SelectionChanged="ProviderChanged" AutomationProperties.Name="模型来源"/>
+            <StackPanel Name="LocalPanel">
           <DockPanel>
            <ComboBox Name="ChatDevice" Width="86" Height="32" Margin="0,0,7,0" SelectionChanged="DeviceChanged" AutomationProperties.Name="对话设备"/>
            <ComboBox Name="Models" Height="32" VerticalContentAlignment="Center" SelectionChanged="ModelChanged" AutomationProperties.Name="对话模型"/>
           </DockPanel>
           <TextBlock Style="{StaticResource Desc}" Name="ModelHelp"/>
           <CheckBox x:Name="Preload" Content="启动时预加载对话模型"/>
+            </StackPanel>
+            <StackPanel Name="ApiPanel" Visibility="Collapsed">
+              <TextBlock Style="{StaticResource Desc}" Text="接口地址 · Base URL 或完整的 /chat/completions 路径"/>
+              <TextBox Name="ApiAddress" MaxLength="1024" AutomationProperties.Name="API 地址" ToolTip="例如 https://api.openai.com/v1 或 http://127.0.0.1:1234/v1"/>
+              <TextBlock Style="{StaticResource Desc}" Text="模型 ID · 按服务商提供的名称填写"/>
+              <TextBox Name="ApiModel" MaxLength="240" AutomationProperties.Name="模型 ID"/>
+              <TextBlock Style="{StaticResource Desc}" Name="KeyHint"/>
+              <Border Background="{DynamicResource TextField}" CornerRadius="9" Padding="10,8">
+                <PasswordBox Name="ApiSecret" MaxLength="4096" AutomationProperties.Name="API Key" Background="Transparent" Foreground="{DynamicResource Ink}" CaretBrush="{DynamicResource Accent}" BorderThickness="0"/>
+              </Border>
+              <CheckBox Name="ClearSecret" Content="保存时清除已存密钥" Visibility="Collapsed"/>
+              <CheckBox Name="ApiStream" Content="流式接收回复" Margin="0,10,0,2"/>
+              <CheckBox Name="ApiHistory" Content="附带近期对话和相关记忆（含本地历史）"/>
+              <CheckBox Name="ApiImages" Content="允许手动发图，每次发送前确认"/>
+              <TextBlock Style="{StaticResource Desc}" Text="此接口会收到角色设定、称呼、偏好和本次消息（含语音转写）。自动看屏、定时陪伴和后台主动消息将暂停。调用可能计费。"/>
+              <DockPanel Margin="0,3,0,0">
+                <Button Name="TestApi" Style="{StaticResource Chip}" Click="TestApiClick" Content="测试连接" Margin="0,0,8,0" VerticalAlignment="Top"/>
+                <TextBlock Name="ApiResult" Style="{StaticResource Desc}" Text="发送一条测试消息，不带个人资料。"/>
+              </DockPanel>
+            </StackPanel>
           <TextBlock Style="{StaticResource H2}" Text="角色与人设"/>
           <DockPanel><Button DockPanel.Dock="Right" Style="{StaticResource Chip}" Content="导入角色卡" Click="ImportClick" Margin="6,0,0,0"/><ComboBox Name="Cards" SelectionChanged="CardChanged" Height="32" VerticalContentAlignment="Center"/></DockPanel>
           <TextBlock Style="{StaticResource Desc}" Text="支持 JSON 和带角色资料的 PNG。每张卡独立保存对话、记忆和音色。"/>
@@ -344,7 +366,7 @@
           <TextBlock Style="{StaticResource H2}" Text="本机运行"/>
           <TextBlock Style="{StaticResource Desc}" Name="Info"/>
           <WrapPanel Margin="0,8,0,2">
-            <Button Style="{StaticResource Chip}" Content="重启引擎" Click="RestartClick"/>
+           <Button Name="RestartEngine" Style="{StaticResource Chip}" Content="重启引擎" Click="RestartClick"/>
             <Button Style="{StaticResource Chip}" Content="备份聊天与记忆" Click="BackupClick"/>
             <Button Style="{StaticResource Chip}" Content="退出程序" Click="ExitClick"/>
           </WrapPanel>

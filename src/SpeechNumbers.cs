@@ -3,7 +3,9 @@ namespace Aemeath;
 
 // The source string is never rewritten in the conversation or in storage.
 // A number occupies one subtitle unit, weighted by the length of its spoken form.
-internal sealed record SpeechText(string Voice,List<(int Start,double Weight)> Units);
+internal sealed record SpeechText(string Voice,List<(int Start,double Weight)> Units){
+    internal bool HasWords=>Regex.IsMatch(Regex.Replace(Voice,@"https?://\S+",""),@"[0-9０-９a-zA-Z\u3400-\u9fff]");
+}
 internal static class SpeechNumbers {
     const string Digits="零一二三四五六七八九";
     const string Small=" 十百千",Large=" 万亿兆";

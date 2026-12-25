@@ -30,15 +30,15 @@ internal sealed partial class Speech {
         try{
             await foreach(var part in line.Parts.ReadAllAsync(ct)){
                 ct.ThrowIfCancellationRequested();
-                if(!part.HasWords){
+                bool chinese=p.Voice==PackId||p.Voice.Contains("zh-",StringComparison.OrdinalIgnoreCase)
+                    ||p.Voice.Contains("zh_",StringComparison.OrdinalIgnoreCase);
+                SpeechText spoken=SpeechCues.Prepare(part.Text,chinese);
+                if(!spoken.HasWords){
                     await playing;ct.ThrowIfCancellationRequested();
                     line.Display(part.Full);
                     continue;
                 }
                 if(playing.IsCompleted)status("正在准备语音…");
-                bool chinese=p.Voice==PackId||p.Voice.Contains("zh-",StringComparison.OrdinalIgnoreCase)
-                    ||p.Voice.Contains("zh_",StringComparison.OrdinalIgnoreCase);
-                SpeechText spoken=SpeechNumbers.Prepare(part.Text,chinese);
                 Clip clip;
                 synthesizing=own;
                 Observe?.Invoke("synthesize",part.Before.Length);

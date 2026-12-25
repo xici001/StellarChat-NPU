@@ -42,7 +42,7 @@ internal partial class ChatWindow:Window {
     [DllImport("dwmapi.dll")] static extern int DwmFlush();
 
     internal ChatWindow(bool test){
-        preview=test;InitializeComponent();
+        preview=test;opt.Api??=new();InitializeComponent();
         if(!Engine.Devices.Contains(opt.Backend))opt.Backend="NPU";
         if(!Engine.Available(opt.ModelSize,opt.Backend)){
             if(!File.Exists(Options.FileName))opt.Backend=Engine.Devices.FirstOrDefault(d=>Engine.Sizes.Any(z=>Engine.Available(z,d)))??"NPU";
@@ -105,7 +105,7 @@ internal partial class ChatWindow:Window {
         try{head=ImageFor(avatar);}catch{head=File.Exists(Paths.R(@"assets\Aemeath.png"))?ImageFor(Paths.R(@"assets\Aemeath.png")):Icon;}
         SmallFace.ImageSource=head;
         Title=card.Name+" · 星间来信";TitleName.Text=card.Name;
-        SubName.Text=builtIn?"A E M E A T H   /   飞行雪绒":"本地角色卡   /   私人对话";
+        SubName.Text=builtIn?"A E M E A T H   /   飞行雪绒":"星 间 来 信   /   角色对话";
         builtIn=builtIn&&File.Exists(Paths.R(@"assets\portrait.png"));
         Cover.Source=builtIn?ImageFor(Paths.R(@"assets\portrait.png"),1110):head;
         Cover.Width=builtIn?610:205;Cover.Height=builtIn?605:205;
@@ -115,7 +115,7 @@ internal partial class ChatWindow:Window {
     }
     async Task Start(){
         if(started)return;started=true;clock.Start();
-        if(!opt.Preload&&!preview){SetStatus();return;}
+        if(UsingApi||!opt.Preload&&!preview){SetStatus();return;}
         try{await engine.Ready(life.Token);SetStatus();}catch(Exception e){if(!exiting){ShowNotice(e.Message);SetStatus();}}
     }
     public async void StartTray(){new WindowInteropHelper(this).EnsureHandle();await Start();}
@@ -123,13 +123,15 @@ internal partial class ChatWindow:Window {
         Topmost=opt.Top;Pin.SetResourceReference(Button.BackgroundProperty,opt.Top?"SelectedPin":"GlyphFill");Pin.ToolTip=opt.Top?"取消置顶":"窗口置顶";
     }
     void SetStatus(){
-        bool lazy=!opt.Preload&&!engine.Loaded&&!busy;
+        bool lazy=!UsingApi&&!opt.Preload&&!engine.Loaded&&!busy;
         string state=ThinkingNow?"正在思考…":readingScreen?"正在看屏幕…":watchUntil>DateTime.Now?"看屏中 · 点此停止":
+            UsingApi?reading!=null?(voiceState.StartsWith("正在朗读")?"API · 朗读中":"API · 合成中"):busy?"API · 正在回复":"API · "+Paths.Clip(opt.Api.Model,18):
             !engine.Loaded?(lazy?"待机 · "+engine.Device:busy||started?"启动 "+engine.Device+"…":"准备中"):
             reading!=null?(voiceState.StartsWith("正在朗读")?"正在朗读":"正在准备语音…"):
             busy?"正在回复…":HasScreenGrant?"在线 · 按需看屏":"在线 · 本地 "+engine.Device;
         State.Text=state;Dot.Fill=Color(readingScreen||watchUntil>DateTime.Now?"#F3658F":engine.Loaded?(opt.LightTheme?"#1FA68A":"#46E3BC"):"#F3AD5A");
         orb?.SetMode(busy,engine.Loaded,unread,watchUntil>DateTime.Now,started);
+        if(UsingApi&&orb!=null)orb.ShortState.Text=busy?"API 回复中":"API";
         if(lazy&&orb!=null)orb.ShortState.Text="待机";
         if(reading!=null&&orb!=null&&!readingScreen&&!ThinkingNow)orb.ShortState.Text=voiceState.StartsWith("正在朗读")?"朗读中":"合成中";
         UpdateToolAppearance();
@@ -192,6 +194,7 @@ internal partial class ChatWindow:Window {
     }
     void ExitApp(){
         if(exiting)return;
+        CancelProbe();
         CancelMicrophone();
         exiting=true;clock.Stop();saveSkin.Stop();life.Cancel();sending?.Cancel();picture=null;
         if(hot)UnregisterHotKey(hwnd,504);

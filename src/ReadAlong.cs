@@ -3,7 +3,6 @@ namespace Aemeath;
 
 internal sealed record SpokenPart(string Before,string Text){
     internal string Full=>Before+Text;
-    internal bool HasWords=>Regex.IsMatch(Regex.Replace(Text,@"https?://\S+",""),@"[0-9０-９a-zA-Z\u3400-\u9fff]");
 }
 
 // The model reports a growing, filtered answer. Only send stable prefixes to the
@@ -44,6 +43,9 @@ internal sealed class ReadAlong(Action<string> paint){
         bool inUrl=false;
         for(int i=start;i<s.Length;i++){
             char c=s[i];
+            int cue=SpeechCues.End(s,i,final);
+            if(cue<0)return start; // An internal comma must not commit half a direction.
+            if(cue>0){i=cue-1;continue;}
             if(char.IsLetterOrDigit(c))words++;
             if(c=='h'&&(s.AsSpan(i).StartsWith("https://")||s.AsSpan(i).StartsWith("http://")))inUrl=true;
             if(char.IsWhiteSpace(c)||"。！？；，".Contains(c))inUrl=false;

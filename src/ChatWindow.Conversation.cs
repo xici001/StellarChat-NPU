@@ -119,6 +119,7 @@ internal partial class ChatWindow {
             ShowNotice("已关闭自动看屏和定时陪伴。");return;
         }
         if(msg==""&&picture==null){if(orb==null)Input.Focus();else orb.FocusEditor();return;}
+        if(UsingApi&&picture!=null&&!ConfirmApiImage())return;
         if(msg=="")msg="看看这张画面，你注意到了什么？";
         var bytes=picture;
         Input.Clear();DetachClick(null,null);if(orb==null)Input.Focus();else orb.FocusEditor();
@@ -130,7 +131,7 @@ internal partial class ChatWindow {
         return Regex.Split(text,@"\n(?:对方|用户|\{\{user\}\}|User)\s*[：:]")[0].Trim();
     }
     async Task Talk(string msg,byte[] shot,bool auto){
-        if(busy||exiting)return;
+        if(busy||exiting||UsingApi&&auto)return;
         if(!micReply)CancelMicrophone();
         if(!auto)StopSpeech(false);
         bool sync=!auto&&CanRead;
@@ -223,6 +224,7 @@ internal partial class ChatWindow {
         Hint.Text="想对"+card.Name+"说点什么…";
     }
     async Task SelectPicture(bool watch){
+        if(UsingApi&&(watch||!opt.Api.AllowImage)){ShowNotice("API 模式下请先在设置中允许手动发图。");return;}
         CancelMicrophone();
         if(busy||exiting||selecting||Confirming||InManager||requestingDisplay)return;
         selecting=true;Overlay.Visibility=Visibility.Collapsed;Main.IsEnabled=true;
@@ -259,7 +261,7 @@ internal partial class ChatWindow {
             await SelectPicture(true);
     }
     async Task Tick(){
-        if(exiting||microphone!=null)return;var now=DateTime.Now;
+        if(UsingApi||exiting||microphone!=null)return;var now=DateTime.Now;
         if(watchUntil!=DateTime.MinValue&&now>=watchUntil)StopWatch();
         if(busy||speech.Playing||selecting||Confirming||InManager||requestingDisplay||Overlay.IsVisible||picture!=null||Input.Text.Length>0||!engine.Loaded)return;
         if(watchUntil>now&&now>=nextWatch){

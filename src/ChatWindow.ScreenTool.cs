@@ -15,7 +15,7 @@ internal partial class ChatWindow {
     // Synthetic data providers are reachable only from the isolated diagnostic launch.
     Func<ScreenDecision> testDecision;
     Func<byte[]> testFrame;
-    bool ScreenEnabled=>opt.OfferScreenTool&&(!preview||(testDecision!=null&&testFrame!=null));
+    bool ScreenEnabled=>!UsingApi&&opt.OfferScreenTool&&(!preview||(testDecision!=null&&testFrame!=null));
     Window ChatSurface=>orb==null?this:orb;
     static DisplayScope CurrentScope(Window window)=>DisplayScope.At(new WindowInteropHelper(window).Handle);
     bool StillVisible(Window window)=>window==ChatSurface&&window.IsVisible&&window.WindowState!=WindowState.Minimized&&
@@ -23,6 +23,7 @@ internal partial class ChatWindow {
     internal bool HasScreenGrant=>permittedDisplay.HasValue;
     internal string ScreenHint{
         get{
+            if(UsingApi)return "API 模式不自动看屏。";
             string summary=readingScreen?"正在本地看屏 · 点击停止":
                 permittedDisplay is DisplayScope display?"已允许按需看屏 · "+display.Label+" · 点击关闭":
                 opt.OfferScreenTool?"按需看屏 · 首次使用会询问 · 点击预先授权":"自动看屏已关闭 · 点击开启";
@@ -35,9 +36,10 @@ internal partial class ChatWindow {
         AutoEye.Foreground=readingScreen?Color("#FF799E"):HasScreenGrant?Skin("Accent"):Skin("Ink");
         ToolLight.Visibility=readingScreen||HasScreenGrant?Visibility.Visible:Visibility.Collapsed;
         ToolLight.Fill=readingScreen?Color("#FF6889"):Color("#37D6AD");
-        if(disableLookItem!=null)disableLookItem.Enabled=opt.OfferScreenTool||HasScreenGrant||readingScreen;
+        if(disableLookItem!=null)disableLookItem.Enabled=!UsingApi&&(opt.OfferScreenTool||HasScreenGrant||readingScreen);
         ScreenPolicy.Text=HasScreenGrant?"已允许本次运行按需查看"+permittedDisplay.Value.Label+"。换角色或退出后需重新授权。":
             opt.OfferScreenTool?"发消息时由本地模型判断是否需要画面，首次读取前会询问。每条消息最多一帧，不在空闲时调用。":"自动看屏已关闭。仍可手动分享画面。";
+        if(UsingApi||Provider.SelectedIndex==1)ScreenPolicy.Text="API 模式不自动看屏。";
         AutoAccess.Content=HasScreenGrant?"停止授权":"允许按需看屏";
         DisableAuto.Visibility=opt.OfferScreenTool&&!HasScreenGrant?Visibility.Visible:Visibility.Collapsed;
         orb?.RenderScreenStatus(HasScreenGrant,readingScreen,ScreenHint);
@@ -57,6 +59,7 @@ internal partial class ChatWindow {
     }
     void AccessClick(object s,RoutedEventArgs e)=>ToggleScreenAccess();
     internal void ToggleScreenAccess(){
+        if(UsingApi){ShowNotice("API 模式不自动看屏。");return;}
         if(HasScreenGrant||readingScreen){DisableScreenTool();return;}
         if(busy||selecting||requestingDisplay||exiting||Confirming)return;
         var surface=ChatSurface;

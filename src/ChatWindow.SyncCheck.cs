@@ -24,7 +24,8 @@ internal partial class ChatWindow {
             p.Voice=Speech.HasPack?Speech.PackId:system?.Id??throw new Exception("No test voice installed");
             p.SpeechDevice="NPU";
             CheckNumberSpeech(Check);
-            const string first="本周共计 12,345.60 元。",second="比上周少了 1,020 元。";
+            CheckCues(Check);
+            const string first="[<停顿半秒，语气放平>]本周共计 12,345.60 元。",second="比上周少了 1,020 元。[<微笑>]";
             string full=first+second;
             var test=new ReadAlong(_=>{});
             Check(test.Feed("第3.14段",false)&&!test.Parts.TryRead(out _),"decimal retained");
@@ -32,6 +33,11 @@ internal partial class ChatWindow {
             Check(!test.Feed("改写过的开头",true),"rewrite rejected");
             var marks=new List<(string step,int offset,long ms)>();
             speech.Observe=(step,n)=>{marks.Add((step,n,watch.ElapsedMilliseconds));Log(step+" "+n);};
+            var silent=new ReadAlong(_=>{});
+            const string aside="[<停顿半秒，语气放平>]";
+            silent.Feed(aside,true);
+            await speech.Read(silent,p,_=>{});
+            Check(marks.Count==0&&silent.Visible==aside,"cue-only reply displayed without synthesis");
             speech.Prime(p);
             var row=Bubble("···",false,DateTime.Now);
             ToOrb();
@@ -90,6 +96,7 @@ internal partial class ChatWindow {
 #if VOICE_INPUT
             await VerifyMicrophonePipeline(Check);
 #endif
+            await VerifyApi(Check);
             Log("PASS");
         }catch(Exception e){Log(e.ToString());}
         finally{ExitApp();}

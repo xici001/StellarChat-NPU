@@ -171,13 +171,14 @@ internal sealed class Journal {
     public void Backup(string target){
         using var c=Open();using var q=Q(c,"VACUUM INTO $dest",("dest",target));q.ExecuteNonQuery();
     }
-    public string Mood(string current=""){
+    public string Mood(string current="",bool useHistory=true){
         if(Regex.IsMatch(current,"难过|分手|委屈|烦死|痛苦|生病|好累|很累|失眠|想哭|不开心|去世|伤心|崩溃"))return "有点担心，放轻语气，先听对方说";
         if(Regex.IsMatch(current,"生气|别闹|别烦|别吵|冷静|不要打扰"))return "认真而克制，尊重空间";
         if(Regex.IsMatch(current,"想你|喜欢你|老婆|好想|爱你|亲亲|抱抱"))return "想亲近，有一点点害羞";
         if(Regex.IsMatch(current,"谢谢|没事了|好多了|我好了|好啦"))return "慢慢放松下来";
         if(Regex.IsMatch(current,"通关|过啦|太好|好开心|成功|拿到|考上|升职"))return "由衷替对方高兴";
         if(Regex.IsMatch(current,"睡了|晚安|睡觉"))return "放轻声音，道晚安";
+        if(!useHistory)return "轻松、自然";
         using var c=Open();using var q=Q(c,"SELECT mood,ts FROM state WHERE profile=$p");using var r=q.ExecuteReader();
         if(r.Read()&&DateTime.Now-Dt(r.GetInt64(1))<TimeSpan.FromMinutes(20)&&current.Length<8)return r.GetString(0);
         return DateTime.Now.Hour is >=23 or <6?"安静、亲近":"轻松，带点俏皮";
@@ -222,8 +223,9 @@ internal sealed class Journal {
         return Paths.Clip(string.Join("\n",pinned.Concat(candidates.OrderByDescending(a=>a.Item1).Take(3).Select(a=>a.Item2)).Distinct()),490);
     }
     public List<Line> Build(Card card,Options options,string prompt,byte[] image,bool proactive,out string mood,string screenText=null){
-        mood=Mood(prompt);
-        var list=Recent(16,true);list.Reverse();
+        bool useContext=!options.Api.Enabled||options.Api.ShareHistory;
+        mood=Mood(prompt,useContext);
+        var list=useContext?Recent(16,true):new List<Turn>();list.Reverse();
         int budget=image==null?1960:1250;
         var used=new HashSet<long>();var past=new List<Line>();
         foreach(var tr in list){
@@ -243,7 +245,7 @@ internal sealed class Journal {
             if(u!="")past.Add(new("user",u));
         }
         past.Reverse();
-        var rec=options.Remember?Recall(prompt,used):"";
+        var rec=useContext&&options.Remember?Recall(prompt,used):"";
         var sys=card.SystemText(options,rec,mood,image!=null,proactive);
         if(list.Count<3&&card.First.Length>0)
             sys+="\n聊天开始时你发过这句开场白：「"+card.Format(card.First,options.CallMe)+"」对方可能在接这句话。";
