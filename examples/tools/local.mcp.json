@@ -1,0 +1,17 @@
+{
+  "mcpServers": {
+    "local-clock": {
+      "command": "powershell.exe",
+      "args": [
+        "-NoLogo",
+        "-NoProfile",
+        "-NonInteractive",
+        "-ExecutionPolicy",
+        "RemoteSigned",
+        "-File",
+        ".\\clock.ps1"
+      ],
+      "description": "示例 MCP 服务，读取本机时间。"
+    }
+  }
+}

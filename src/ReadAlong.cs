@@ -14,6 +14,7 @@ internal sealed class ReadAlong(Action<string> paint){
     bool closed,detached;
     internal ChannelReader<SpokenPart> Parts=>parts.Reader;
     internal string Visible=>visible;
+    internal void PlaybackFailed(Exception error)=>parts.Writer.TryComplete(error);
     internal void Display(string text){
         if(detached||text.Length<=visible.Length||!latest.StartsWith(text,StringComparison.Ordinal))return;
         visible=text;paint(text);

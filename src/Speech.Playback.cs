@@ -4,6 +4,7 @@ namespace Aemeath;
 internal sealed partial class Speech {
     internal sealed record Clip(byte[] Pcm,int Rate);
     internal bool TestingSilent {get;set;}
+    internal bool TestPcmClock {get;set;}
     internal Action<string,int> Observe;
     internal void Prime(Profile p){
         if(p.Voice!=PackId||Loaded||p.SpeechDevice=="NPU"&&NpuAvailable)return;
@@ -49,7 +50,14 @@ internal sealed partial class Speech {
                 await playing;
                 ct.ThrowIfCancellationRequested();
                 status("正在朗读 · "+(p.Voice==PackId?ActiveDevice:"CPU"));
-                playing=PlayClip(clip,part,spoken,line,ct);
+                async Task PlayPart(){
+                    try{await PlayClip(clip,part,spoken,line,ct);}
+                    catch(Exception error) when(!ct.IsCancellationRequested){
+                        // Wake a consumer waiting for the next clause if the output device fails.
+                        line.PlaybackFailed(error);throw;
+                    }
+                }
+                playing=PlayPart();
             }
             await playing;
         }catch(Exception) when(ct.IsCancellationRequested){}
@@ -103,26 +111,41 @@ internal sealed partial class Speech {
         }
     }
 
+    static IWavePlayer OpenOutput(WaveStream source){
+        var output=new WaveOutEvent{DesiredLatency=90,NumberOfBuffers=3};
+        try{output.Init(source);return output;}
+        catch(NAudio.MmException){
+            output.Dispose();source.Position=0;
+            var shared=new WasapiOut(NAudio.CoreAudioApi.AudioClientShareMode.Shared,true,90);
+            try{shared.Init(source);return shared;}
+            catch{shared.Dispose();throw;}
+        }catch{output.Dispose();throw;}
+    }
     async Task PlayClip(Clip clip,SpokenPart part,SpeechText spoken,ReadAlong line,CancellationToken ct){
         short[] samples=new short[clip.Pcm.Length/2];
         Buffer.BlockCopy(clip.Pcm,0,samples,0,clip.Pcm.Length);
         var timing=new CaptionTiming(part.Text,spoken,samples,clip.Rate);
         if(TestingSilent)Array.Clear(clip.Pcm);
         using var source=new RawSourceWaveStream(new MemoryStream(clip.Pcm,false),new WaveFormat(clip.Rate,16,1));
-        using var device=new WaveOutEvent{DesiredLatency=90,NumberOfBuffers=3};
-        device.Init(source);
+        bool clockOnly=TestingSilent&&TestPcmClock;
+        using var device=clockOnly?null:OpenOutput(source);
         player=device;
         try{
             ct.ThrowIfCancellationRequested();
             var elapsed=Stopwatch.StartNew();
-            device.Play();
+            device?.Play();
             Observe?.Invoke("play",part.Before.Length);
             long pos=0;
-            while(device.PlaybackState==PlaybackState.Playing){
+            while(clockOnly?elapsed.Elapsed.TotalSeconds*clip.Rate<samples.Length:device.PlaybackState==PlaybackState.Playing){
                 ct.ThrowIfCancellationRequested();
-                // WaveOut reports played bytes. Don't count buffers merely submitted.
-                pos=Math.Max(pos,device.GetPosition()/2);
-                if(elapsed.ElapsedMilliseconds>300&&device.GetPosition()==0)
+                // Convert the actual playback cursor to samples in the synthesized clip.
+                long played=device switch{
+                    WaveOutEvent wave=>wave.GetPosition()/2,
+                    WasapiOut shared=>shared.GetPosition()*clip.Rate/shared.OutputWaveFormat.AverageBytesPerSecond,
+                    _=>(long)(elapsed.Elapsed.TotalSeconds*clip.Rate)
+                };
+                pos=Math.Max(pos,played);
+                if(elapsed.ElapsedMilliseconds>300&&played==0)
                     pos=Math.Max(pos,(long)(elapsed.Elapsed.TotalSeconds*clip.Rate));
                 int end=timing.Advance((int)Math.Min(pos,samples.Length));
                 if(end!=0)line.Display(part.Before+part.Text[..end]);
@@ -134,7 +157,7 @@ internal sealed partial class Speech {
             Observe?.Invoke("done",part.Full.Length);
         }finally{
             if(player==device)player=null;
-            if(device.PlaybackState!=PlaybackState.Stopped)device.Stop();
+            if(device!=null&&device.PlaybackState!=PlaybackState.Stopped)device.Stop();
         }
     }
 }

@@ -30,7 +30,7 @@
 
 1. 将完整包解压到临时目录。找到直接含有 `SHA256SUMS.txt`、`infer.py`、`character` 与 `common` 的 `ONNX_aimisiV2` 文件夹。
 2. 退出客户端。在主程序目录中运行下列命令，把示例路径换成解压后的路径。第一条只校验 50 个文件。第二条安装 CPU 合成和可选 GPU 组件。只需要 CPU 时去掉 `-DirectML`。
-3. 再次打开程序，点齿轮，先选「爱弥斯 · 中文（本地合成）」，再选语音设备，试听后保存。选择系统音色时设备菜单会锁定为 CPU。
+3. 再次打开程序，点齿轮，先选「爱弥斯 · 中文（本地合成）」，再选语音设备，试听后保存。系统音色使用 CPU。选择 NPU 优先或 GPU 时，会自动切换到已安装的本地合成音色。缺少对应组件时会提示安装方式。
 
 ```powershell
 .\Install-Voice.ps1 -Pack 'D:\Downloads\ONNX_aimisiV2' -CheckOnly

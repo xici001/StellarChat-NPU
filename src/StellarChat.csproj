@@ -13,7 +13,8 @@
     <AssemblyName>StellarChat</AssemblyName>
     <RootNamespace>Aemeath</RootNamespace>
     <Product>星间来信</Product>
-    <Version>1.8.0</Version>
+    <Version>1.9.2</Version>
+    <InformationalVersion>1.9.2</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <DefineConstants>$(DefineConstants);VOICE_INPUT</DefineConstants>
     <ApplicationIcon Condition="Exists('app.ico')">app.ico</ApplicationIcon>
@@ -25,7 +26,12 @@
     <Compile Remove="ChatWindow*.cs" Condition="'$(DefineConstants)' == 'TEST' Or '$(TestOnly)' == 'true'" />
     <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="10.0.11" />
     <PackageReference Include="NAudio.WinMM" Version="2.2.1" />
+    <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
     <PackageReference Include="SQLitePCLRaw.provider.winsqlite3" Version="2.1.11" />
     <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.27.0" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" />
+    <PackageReference Include="HtmlAgilityPack" Version="1.13.2" />
+    <PackageReference Include="PdfPig" Version="0.1.16" />
+    <PackageReference Include="ModelContextProtocol.Core" Version="2.5.0" />
   </ItemGroup>
 </Project>

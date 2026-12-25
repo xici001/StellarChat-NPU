@@ -26,7 +26,7 @@ internal partial class ChatWindow {
             if(UsingApi)return "API 模式不自动看屏。";
             string summary=readingScreen?"正在本地看屏 · 点击停止":
                 permittedDisplay is DisplayScope display?"已允许按需看屏 · "+display.Label+" · 点击关闭":
-                opt.OfferScreenTool?"按需看屏 · 首次使用会询问 · 点击预先授权":"自动看屏已关闭 · 点击开启";
+                opt.OfferScreenTool?(FullMode?"按需看屏 · 完全权限免确认 · 点击关闭":"按需看屏 · 首次使用会询问 · 点击预先授权"):"自动看屏已关闭 · 点击开启";
             return lastLook==default?summary:summary+"\n上次读取于 "+lastLook.ToString("HH:mm:ss");
         }
     }
@@ -38,10 +38,11 @@ internal partial class ChatWindow {
         ToolLight.Fill=readingScreen?Color("#FF6889"):Color("#37D6AD");
         if(disableLookItem!=null)disableLookItem.Enabled=!UsingApi&&(opt.OfferScreenTool||HasScreenGrant||readingScreen);
         ScreenPolicy.Text=HasScreenGrant?"已允许本次运行按需查看"+permittedDisplay.Value.Label+"。换角色或退出后需重新授权。":
+            opt.OfferScreenTool&&FullMode?"完全权限下，本地模型可以在收到消息后直接查看一帧当前屏幕。可随时关闭。":
             opt.OfferScreenTool?"发消息时由本地模型判断是否需要画面，首次读取前会询问。每条消息最多一帧，不在空闲时调用。":"自动看屏已关闭。仍可手动分享画面。";
         if(UsingApi||Provider.SelectedIndex==1)ScreenPolicy.Text="API 模式不自动看屏。";
-        AutoAccess.Content=HasScreenGrant?"停止授权":"允许按需看屏";
-        DisableAuto.Visibility=opt.OfferScreenTool&&!HasScreenGrant?Visibility.Visible:Visibility.Collapsed;
+        AutoAccess.Content=HasScreenGrant||FullMode&&opt.OfferScreenTool?"停止授权":"允许按需看屏";
+        DisableAuto.Visibility=opt.OfferScreenTool&&!HasScreenGrant&&!FullMode?Visibility.Visible:Visibility.Collapsed;
         orb?.RenderScreenStatus(HasScreenGrant,readingScreen,ScreenHint);
     }
     void ReleaseTool(bool disable){
@@ -60,7 +61,8 @@ internal partial class ChatWindow {
     void AccessClick(object s,RoutedEventArgs e)=>ToggleScreenAccess();
     internal void ToggleScreenAccess(){
         if(UsingApi){ShowNotice("API 模式不自动看屏。");return;}
-        if(HasScreenGrant||readingScreen){DisableScreenTool();return;}
+        if(HasScreenGrant||readingScreen||FullMode&&opt.OfferScreenTool){DisableScreenTool();return;}
+        if(FullMode){opt.OfferScreenTool=true;SaveStyle();SetStatus();return;}
         if(busy||selecting||requestingDisplay||exiting||Confirming)return;
         var surface=ChatSurface;
         if(!surface.IsVisible)return;
@@ -70,6 +72,7 @@ internal partial class ChatWindow {
     }
     ScreenDecision DecideAccess(Window surface,DisplayScope scope,bool forCall){
         if(requestingDisplay||exiting)return ScreenDecision.Cancel;
+        if(forCall&&FullMode&&opt.OfferScreenTool)return ScreenDecision.Once;
         requestingDisplay=true;
         ScreenDecision choice=ScreenDecision.Cancel;
         try{
@@ -103,7 +106,7 @@ internal partial class ChatWindow {
         toolTurn=true;
         if(permittedDisplay!=original){
             permittedDisplay=null;
-            status.Text="等待看屏授权…";
+            if(!FullMode)status.Text="等待看屏授权…";
             var choice=DecideAccess(surface,original,true);
             if(choice is not (ScreenDecision.Session or ScreenDecision.Once))
                 throw new LookUnavailable(choice==ScreenDecision.Off?"已关闭自动看屏，未读取画面。":"已取消，未读取画面。你也可以手动框选后发送。");

@@ -36,6 +36,7 @@ internal partial class ChatWindow {
     }
     string TargetDevice=>(ChatDevice.SelectedItem as string)??engine.Device;
     static readonly string[] VoiceDevices={"NPU","CPU","GPU"};
+    bool loadingVoice;
     void LoadOptions(){
         ChatDevice.ItemsSource=Engine.Devices;
         ChatDevice.SelectedItem=engine.Device;
@@ -89,11 +90,13 @@ internal partial class ChatWindow {
         string key=choices.Keys.ElementAt(i);
         try{originalRole=Card.Read(Card.Resolve(key));}
         catch{Cards.SelectedIndex=-1;ErrorSetting("角色卡读取失败，请重新导入。");return;}
-        var p=opt.For(key);FillRole(p.Edited??originalRole);
+        var p=opt.For(key);FillRole(p.Edited??originalRole);PreviewAvatars(key);
         UseSpeech.IsChecked=p.Speak;VoiceVolume.Value=p.Volume;VoiceSpeed.Value=p.Speed;
-        VoiceDevice.SelectedIndex=Math.Max(0,Array.IndexOf(VoiceDevices,p.SpeechDevice));
+        loadingVoice=true;
         var list=Voices.Items.OfType<VoiceChoice>();
         Voices.SelectedItem=list.FirstOrDefault(v=>v.Id==p.Voice)??(p.Voice==""?list.FirstOrDefault(v=>v.Id!=Speech.PackId):null);
+        VoiceDevice.SelectedIndex=(Voices.SelectedItem as VoiceChoice)?.Id==Speech.PackId?Math.Max(0,Array.IndexOf(VoiceDevices,p.SpeechDevice)):1;
+        loadingVoice=false;
         VoiceChanged(null,null);SettingError.Text="";
     }
     void ResetPersona(object sender,RoutedEventArgs e){if(originalRole!=null)FillRole(originalRole);}
@@ -103,13 +106,23 @@ internal partial class ChatWindow {
         EditPersona.Content=open?"收起人设":"编辑人设与开场白";
     }
     void VoiceChanged(object s,SelectionChangedEventArgs e){
-        if(Voices==null||VoiceNote==null)return;
+        if(Voices==null||VoiceNote==null||loadingVoice)return;
         if(previewing)StopSpeech(false);
         PreviewVoice.IsEnabled=Voices.SelectedItem!=null;
         bool neural=Voices.SelectedItem is VoiceChoice v&&v.Id==Speech.PackId;
-        VoiceDevice.IsEnabled=neural;
-        VoiceNote.Text=neural?Speech.Route(VoiceDevices[Math.Max(0,VoiceDevice.SelectedIndex)]):
-            Voices.SelectedIndex>=0?"Windows 系统音色只使用 CPU。":"请选择可用的本机音色。";
+        bool chooseAccelerator=s==VoiceDevice&&VoiceDevice.SelectedIndex is 0 or 2;
+        var pack=Voices.Items.OfType<VoiceChoice>().FirstOrDefault(v=>v.Id==Speech.PackId);
+        string reason="";
+        loadingVoice=true;
+        try{
+            if(chooseAccelerator&&pack==null)reason="系统音色使用 CPU。请先按 voices/README.md 安装本地合成包。";
+            else if(chooseAccelerator&&VoiceDevice.SelectedIndex==2&&!Speech.HasGpu)reason="缺少 DirectML 组件，请用 Install-Voice.ps1 -DirectML 安装。";
+            else if(chooseAccelerator&&!neural){Voices.SelectedItem=pack;neural=true;}
+            if(!neural||reason!="")VoiceDevice.SelectedIndex=1;
+        }finally{loadingVoice=false;}
+        PreviewVoice.IsEnabled=Voices.SelectedItem!=null;
+        VoiceNote.Text=reason!=""?reason:neural?Speech.Route(VoiceDevices[Math.Max(0,VoiceDevice.SelectedIndex)]):
+            pack!=null?"选择 NPU 或 GPU 会自动切换到本地合成音色。":"系统音色使用 CPU。其他设备需要安装本地合成包。";
     }
     Profile VoiceSelection()=>new(){Speak=UseSpeech.IsChecked==true,Voice=(Voices.SelectedItem as VoiceChoice)?.Id??"",SpeechDevice=VoiceDevices[Math.Max(0,VoiceDevice.SelectedIndex)],
         Volume=(int)VoiceVolume.Value,Speed=VoiceSpeed.Value};

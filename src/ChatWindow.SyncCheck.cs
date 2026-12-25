@@ -19,6 +19,21 @@ internal partial class ChatWindow {
             ShowActivated=false;ShowInTaskbar=false;Left=-16000;Top=-16000;
             new WindowInteropHelper(this).EnsureHandle();Show();await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
             speech.TestingSilent=true;
+            VerifyAvatars(Check);
+            if(Environment.GetCommandLineArgs().Contains("--desktop-plan-test")){
+                await VerifyLocalDesktop(Check);
+                Log("PASS");return;
+            }
+            if(Environment.GetCommandLineArgs().Contains("--loopback-query-test")){
+                await VerifyLoopbackRead(Check);
+                Log("PASS");return;
+            }
+            if(Environment.GetCommandLineArgs().Contains("--query-test")){
+                await VerifyWork(Check);
+                await VerifyAgent(Check);
+                await VerifyApi(Check);
+                Log("PASS");return;
+            }
             VoiceChoice system=speech.Choices().FirstOrDefault(x=>x.Id!=Speech.PackId);
             var p=opt.Current;p.Speak=true;
             p.Voice=Speech.HasPack?Speech.PackId:system?.Id??throw new Exception("No test voice installed");
@@ -31,6 +46,20 @@ internal partial class ChatWindow {
             Check(test.Feed("第3.14段",false)&&!test.Parts.TryRead(out _),"decimal retained");
             Check(test.Feed("第3.14段。",false)&&test.Parts.TryRead(out var part)&&part.Text=="第3.14段。","first boundary");
             Check(!test.Feed("改写过的开头",true),"rewrite rejected");
+            if(Environment.GetCommandLineArgs().Contains("--pcm-clock")){
+                speech.TestPcmClock=true;
+                Log("PCM timing test only, no audio output opened");
+            }else if(Environment.GetCommandLineArgs().Contains("--probe-output")){
+                var sample=new ReadAlong(_=>{});
+                var probe=ReadReplyAloud(reading=sample,p);
+                sample.Feed(first,false);
+                await Wait(()=>sample.Visible.Length>0||probe.IsCompleted,16000);
+                bool failed=probe.IsCompleted;
+                if(!failed)sample.Feed(first,true);
+                await probe;
+                Check(sample.Visible==first&&reading==null&&!speech.Playing,failed?"audio output unavailable, pending text revealed without waiting for next clause":"audio device opened and played silent sample");
+                Log("PASS");return;
+            }
             var marks=new List<(string step,int offset,long ms)>();
             speech.Observe=(step,n)=>{marks.Add((step,n,watch.ElapsedMilliseconds));Log(step+" "+n);};
             var silent=new ReadAlong(_=>{});
@@ -50,7 +79,7 @@ internal partial class ChatWindow {
             Check(line.Feed(full,true),"queued second sentence");
             await Wait(()=>shown.Count>0||run.IsCompleted);
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-            var mirror=(TextBlock)((Border)orb.Stream.Children[orb.Stream.Children.Count-1]).Child;
+            var mirror=(TextBlock)((Border)orb.Stream.Children[orb.Stream.Children.Count-1]).Tag;
             Check(mirror.Text==row.Text&&row.Text.Length<full.Length,"live orb mirrors partial text");
             await run;
             Check(row.Text==full&&shown.Count>=5&&shown.All(s=>full.StartsWith(s,StringComparison.Ordinal)),"prefix progression and final exact answer");
@@ -78,6 +107,8 @@ internal partial class ChatWindow {
             }
             RestoreWindow();
             if(Environment.GetCommandLineArgs().Contains("--with-chat")){
+                bool gpu=Environment.GetCommandLineArgs().Contains("--gpu-voice");
+                if(gpu){Check(Speech.HasPack&&Speech.HasGpu,"DirectML pack installed");p.SpeechDevice="GPU";}
                 p.Speak=true;p.Voice=Speech.HasPack?Speech.PackId:system.Id;
                 marks.Clear();
                 int count=db.Recent().Count;
@@ -88,6 +119,7 @@ internal partial class ChatWindow {
                 Check(reading!=null&&target.Text!=answer,"no full answer displayed on commit");
                 await Wait(()=>reading==null,90000);
                 Check(target.Text==answer&&marks.Count>0&&marks.Last().step=="done","real NPU answer and spoken display agree");
+                if(gpu)Check(engine.Device=="NPU"&&engine.Loaded&&speech.ActiveDevice=="GPU"&&speech.Loaded,"NPU chat with live DirectML voice");
                 VoiceClick(null,null);
                 marks.Clear();
                 await Talk("请只回答两个字，你好。",null,false);
@@ -97,6 +129,7 @@ internal partial class ChatWindow {
             await VerifyMicrophonePipeline(Check);
 #endif
             await VerifyWork(Check);
+            await VerifyAgent(Check);
             await VerifyApi(Check);
             Log("PASS");
         }catch(Exception e){Log(e.ToString());}

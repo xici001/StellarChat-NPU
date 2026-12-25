@@ -290,9 +290,9 @@
             <Button Style="{StaticResource Chip}" Content="管理记忆" Click="MemoryClick"/>
            </WrapPanel>
            <TextBlock Style="{StaticResource H2}" Text="工作工具已暂停"/>
-           <TextBlock Style="{StaticResource Desc}" Text="这里不会创建待办、触发工作提醒、操作文件或启动 Harness。已有清单和工具设置会保留，切回助手模式后补提醒。"/>
+           <TextBlock Style="{StaticResource Desc}" Text="这里不会执行工作任务、操作鼠键、访问网页或调用扩展。已有清单和工具设置会保留，切回助手模式后补提醒。"/>
            <TextBlock Style="{StaticResource H2}" Text="需要一起做事时"/>
-           <TextBlock Style="{StaticResource Desc}" Text="选上方「助手模式」打开工作台。可以拆计划、记待办、整理文档，或把任务交给 Harness。文件和 Harness 需要单独开启。"/>
+           <TextBlock Style="{StaticResource Desc}" Text="选上方「助手模式」打开工作台。可以查资料、写文件、运行命令和操作指定窗口。联网和本机工具按需授权。"/>
           </StackPanel>
           <StackPanel Name="AssistantPanel" Margin="0,12,0,0" Visibility="Collapsed">
           <Border Background="{DynamicResource Tool}" CornerRadius="13" Padding="13,11">
@@ -313,7 +313,7 @@
           </Border>
           <TextBlock Style="{StaticResource Desc}" Text="仅当前角色运行时提醒。可收进托盘，退出后下次打开补提醒。"/>
           <TextBlock Style="{StaticResource H2}" Text="工具权限"/>
-          <ComboBox Name="WorkPolicy" Height="32" SelectionChanged="ChangePolicy" AutomationProperties.Name="工具权限"/>
+          <ComboBox Name="WorkPolicy" Height="32" PreviewMouseWheel="PolicyWheel" SelectionChanged="ChangePolicy" AutomationProperties.Name="工具权限"/>
           <TextBlock Style="{StaticResource Desc}" Name="WorkScope"/>
           <DockPanel Margin="0,14,0,0">
            <Button Style="{StaticResource Chip}" DockPanel.Dock="Right" Content="选择文件夹" Click="ChooseFolder"/>
@@ -322,24 +322,80 @@
           </DockPanel>
           <TextBlock Name="FolderPath" Style="{StaticResource Desc}"/>
           <CheckBox Margin="0,9,0,0" Name="AllowFiles" Content="启用内置文件工具" Click="ToggleFiles"/>
+          <CheckBox Margin="0,9,0,0" Name="AllowCommands" Content="允许在工作区运行 PowerShell（本次）" Click="ToggleCommands"/>
+          <CheckBox Margin="0,9,0,0" Name="AllowWeb" Content="启用联网搜索、网页读取和后台浏览" Click="ToggleWeb"/>
+          <TextBlock Style="{StaticResource Desc}" Text="命令可访问工作区之外的资源。后台网页使用独立的临时浏览环境。"/>
+          <Border Background="{DynamicResource Tool}" CornerRadius="12" Margin="0,15,0,0" Padding="13,10">
+           <StackPanel>
+            <DockPanel>
+             <Button DockPanel.Dock="Right" Margin="6,0,0,0" Style="{StaticResource Chip}" Content="添加程序" Click="PickApplication" ToolTip="通过 .exe 文件授权，不会启动程序"/>
+             <Button DockPanel.Dock="Right" Margin="0" Style="{StaticResource Chip}" Content="刷新" Click="RefreshTargets"/>
+             <TextBlock FontWeight="SemiBold" VerticalAlignment="Center" Text="桌面操作"/>
+            </DockPanel>
+            <DockPanel Margin="0,9,0,0">
+             <Button DockPanel.Dock="Right" Style="{StaticResource Chip}" Margin="6,0,0,0" Content="允许" Name="GrantButton" Click="GrantApplication"/>
+             <Grid>
+              <ComboBox Name="DesktopPicker" Height="32" DropDownOpened="OpenApplications" SelectionChanged="TargetChanged" AutomationProperties.Name="选择运行中的软件和窗口">
+               <ComboBox.ItemTemplate>
+                <DataTemplate><TextBlock MaxWidth="310" TextTrimming="CharacterEllipsis" Text="{Binding}" ToolTip="{Binding}"/></DataTemplate>
+               </ComboBox.ItemTemplate>
+              </ComboBox>
+              <TextBlock Text="选择正在运行的软件" IsHitTestVisible="False" Margin="11,0,26,0" FontSize="12" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center">
+               <TextBlock.Style>
+                <Style TargetType="TextBlock">
+                 <Setter Property="Visibility" Value="Collapsed"/>
+                 <Style.Triggers>
+                  <DataTrigger Binding="{Binding ElementName=DesktopPicker, Path=SelectedIndex}" Value="-1"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+                 </Style.Triggers>
+                </Style>
+               </TextBlock.Style>
+              </TextBlock>
+             </Grid>
+            </DockPanel>
+            <TextBlock Name="PickerHint" Style="{StaticResource Desc}" Text="选中窗口后点「允许」，也可通过 EXE 添加多个软件。"/>
+            <StackPanel Name="GrantedList" Margin="0,6,0,0"/>
+            <CheckBox Name="RequestApp" Content="允许模型按需申请软件授权" IsChecked="True" Click="ChangeAppRequest" Margin="0,6,0,2"/>
+            <TextBlock Name="DesktopHint" Style="{StaticResource Desc}" TextWrapping="Wrap"/>
+           </StackPanel>
+          </Border>
           <DockPanel Margin="0,13,0,0">
-           <Button Name="ChooseHost" DockPanel.Dock="Right" Style="{StaticResource Chip}" Content="选择程序" Click="ChooseHarness"/>
-           <Button Name="ForgetHost" DockPanel.Dock="Right" Style="{StaticResource Chip}" Content="关闭" Click="ClearHarness"/>
-           <TextBlock VerticalAlignment="Center" FontWeight="SemiBold" Text="DeepSeek Harness"/>
+           <Button Style="{StaticResource Chip}" DockPanel.Dock="Right" Content="选择资料夹" Click="ChooseKnowledge"/>
+           <Button Name="ForgetKnowledge" Style="{StaticResource Chip}" DockPanel.Dock="Right" Content="移除" Click="ClearKnowledge"/>
+           <TextBlock VerticalAlignment="Center" FontWeight="SemiBold" Text="本地知识库"/>
           </DockPanel>
-          <TextBlock Name="HostPath" Style="{StaticResource Desc}"/>
+          <TextBlock Name="KnowledgePath" Style="{StaticResource Desc}"/>
+          <DockPanel Margin="0,13,0,0">
+           <Button Style="{StaticResource Chip}" DockPanel.Dock="Right" Content="选择配置目录" Click="ChooseExtensions"/>
+           <Button Name="ForgetExtensions" Style="{StaticResource Chip}" DockPanel.Dock="Right" Content="断开" Click="ClearExtensions"/>
+           <TextBlock VerticalAlignment="Center" FontWeight="SemiBold" Text="插件与 MCP"/>
+          </DockPanel>
+          <TextBlock Name="ExtensionsPath" Style="{StaticResource Desc}"/>
           <TextBlock Style="{StaticResource H2}" Text="带到聊天框"/>
           <WrapPanel>
            <Button Style="{StaticResource Chip}" Content="今日清单" Click="WorkExample" Tag="/今日"/>
            <Button Style="{StaticResource Chip}" Content="拆解计划" Click="WorkExample" Tag="/计划 "/>
-           <Button Style="{StaticResource Chip}" Content="工作请求" Click="WorkExample" Tag="/工作 "/>
-           <Button Style="{StaticResource Chip}" Content="委托" Click="WorkExample" Tag="/委托 "/>
+           <Button Style="{StaticResource Chip}" Content="多步任务" Click="WorkExample" Tag="/工作 "/>
+           <Button Style="{StaticResource Chip}" Content="选择软件" Click="WorkExample" Tag="/选择软件 "/>
+           <Button Style="{StaticResource Chip}" Content="电脑" Click="WorkExample" Tag="/电脑 "/>
           </WrapPanel>
           <WrapPanel Margin="0,7,0,0">
            <Button Style="{StaticResource Chip}" Content="找文件" Click="WorkExample" Tag="/找文件 "/>
            <Button Style="{StaticResource Chip}" Content="查正文" Click="WorkExample" Tag="/搜索 "/>
            <Button Style="{StaticResource Chip}" Content="读文档" Click="WorkExample" Tag="/读取 "/>
            <Button Style="{StaticResource Chip}" Content="写报告" Click="WorkExample" Tag="/报告 周报.docx | "/>
+          </WrapPanel>
+          <WrapPanel Margin="0,7,0,0">
+           <Button Style="{StaticResource Chip}" Content="目录" Click="WorkExample" Tag="/目录 "/>
+           <Button Style="{StaticResource Chip}" Content="命令" Click="WorkExample" Tag="/命令 "/>
+           <Button Style="{StaticResource Chip}" Content="知识库" Click="WorkExample" Tag="/知识库 "/>
+           <Button Style="{StaticResource Chip}" Content="写文件" Click="WorkExample" Tag="/写入 便签.md | "/>
+          </WrapPanel>
+          <WrapPanel Margin="0,7,0,0">
+           <Button Style="{StaticResource Chip}" Content="联网" Click="WorkExample" Tag="/联网 "/>
+           <Button Style="{StaticResource Chip}" Content="网页" Click="WorkExample" Tag="/网页 "/>
+           <Button Style="{StaticResource Chip}" Content="浏览" Click="WorkExample" Tag="/浏览 "/>
+           <Button Style="{StaticResource Chip}" Content="插件" Click="WorkExample" Tag="/插件 "/>
+           <Button Style="{StaticResource Chip}" Content="MCP" Click="WorkExample" Tag="/MCP "/>
           </WrapPanel>
           <TextBlock Style="{StaticResource Desc}" Text="试试「/整理 会议.docx | 提取结论和分工」或「/报告 周报.docx | 进度.txt」。用「/替换 便签.md | 原文 | 新文字」修改文本并保留备份。"/>
           <TextBlock Style="{StaticResource Desc}" Text="工作消息保存在本地聊天记录，后续闲聊不引用。清除记录不会删除待办和已创建的文件。"/>
@@ -368,7 +424,7 @@
               <CheckBox Name="ClearSecret" Content="保存时清除已存密钥" Visibility="Collapsed"/>
               <CheckBox Name="ApiStream" Content="流式接收回复" Margin="0,10,0,2"/>
               <CheckBox Name="ApiHistory" Content="附带近期对话和相关记忆（含本地历史）"/>
-              <CheckBox Name="ApiImages" Content="允许手动发图，每次发送前确认"/>
+              <CheckBox Name="ApiImages" Content="允许向 API 手动发图（完全权限下免确认）"/>
               <TextBlock Style="{StaticResource Desc}" Text="此接口会收到角色设定、称呼、偏好和本次消息（含语音转写）。自动看屏、定时陪伴和后台主动消息将暂停。调用可能计费。"/>
               <DockPanel Margin="0,3,0,0">
                 <Button Name="TestApi" Style="{StaticResource Chip}" Click="TestApiClick" Content="测试连接" Margin="0,0,8,0" VerticalAlignment="Top"/>
@@ -377,7 +433,41 @@
             </StackPanel>
           <TextBlock Style="{StaticResource H2}" Text="角色与人设"/>
           <DockPanel><Button DockPanel.Dock="Right" Style="{StaticResource Chip}" Content="导入角色卡" Click="ImportClick" Margin="6,0,0,0"/><ComboBox Name="Cards" SelectionChanged="CardChanged" Height="32" VerticalContentAlignment="Center"/></DockPanel>
-          <TextBlock Style="{StaticResource Desc}" Text="支持 JSON 和带角色资料的 PNG。每张卡独立保存对话、记忆和音色。"/>
+          <TextBlock Style="{StaticResource Desc}" Text="支持 JSON 和角色卡 PNG。角色头像按卡保存，我的头像通用。"/>
+          <UniformGrid Columns="2" Margin="0,10,0,0">
+            <Border Background="{DynamicResource Tool}" CornerRadius="12" Padding="8,7" Margin="0,0,4,0">
+             <StackPanel>
+              <Button Background="Transparent" Padding="0,2" Click="AvatarClick" Tag="role" ToolTip="更换角色头像，自动居中裁剪" AutomationProperties.Name="更换角色头像">
+               <StackPanel Orientation="Horizontal">
+                <Ellipse Width="36" Height="36" Stroke="#88FFFFFF" StrokeThickness="1" RenderOptions.BitmapScalingMode="HighQuality">
+                 <Ellipse.Fill><ImageBrush x:Name="RoleFacePreview" Stretch="UniformToFill"/></Ellipse.Fill>
+                </Ellipse>
+                <TextBlock FontSize="13" FontWeight="SemiBold" Margin="9,0,0,0" VerticalAlignment="Center" Text="角色头像"/>
+               </StackPanel>
+              </Button>
+              <UniformGrid Rows="1" Columns="2" Margin="0,5,0,0">
+               <Button Style="{StaticResource Chip}" Margin="0,0,2,0" Padding="3,4" Tag="role" Click="AvatarClick" Content="更换"/>
+               <Button Style="{StaticResource Chip}" Margin="2,0,0,0" Padding="3,4" Tag="role-reset" Click="AvatarClick" Content="恢复"/>
+              </UniformGrid>
+             </StackPanel>
+            </Border>
+            <Border Background="{DynamicResource Tool}" CornerRadius="12" Padding="8,7" Margin="4,0,0,0">
+             <StackPanel>
+              <Button Background="Transparent" Padding="0,2" Click="AvatarClick" Tag="user" ToolTip="更换我的头像，自动居中裁剪" AutomationProperties.Name="更换我的头像">
+               <StackPanel Orientation="Horizontal">
+                <Ellipse Width="36" Height="36" Stroke="#88FFFFFF" StrokeThickness="1" RenderOptions.BitmapScalingMode="HighQuality">
+                 <Ellipse.Fill><ImageBrush x:Name="MyFacePreview" Stretch="UniformToFill"/></Ellipse.Fill>
+                </Ellipse>
+                <TextBlock FontSize="13" FontWeight="SemiBold" Margin="9,0,0,0" VerticalAlignment="Center" Text="我的头像"/>
+               </StackPanel>
+              </Button>
+              <UniformGrid Rows="1" Columns="2" Margin="0,5,0,0">
+               <Button Style="{StaticResource Chip}" Margin="0,0,2,0" Padding="3,4" Tag="user" Click="AvatarClick" Content="更换"/>
+               <Button Style="{StaticResource Chip}" Margin="2,0,0,0" Padding="3,4" Tag="user-reset" Click="AvatarClick" Content="恢复"/>
+              </UniformGrid>
+             </StackPanel>
+            </Border>
+          </UniformGrid>
           <Button x:Name="EditPersona" HorizontalAlignment="Left" Style="{StaticResource Chip}" Content="编辑人设与开场白" Margin="0,8,0,0" Click="PersonaClick"/>
           <StackPanel x:Name="Persona" Visibility="Collapsed">
            <TextBlock Style="{StaticResource Desc}" Text="角色名字"/><TextBox Name="RoleName" MaxLength="24"/>
@@ -390,11 +480,13 @@
           </StackPanel>
           <TextBlock Style="{StaticResource H2}" Text="语音回复"/>
           <CheckBox Name="UseSpeech" Content="自动朗读回复，文字随声音显示" Margin="0,2,0,8"/>
-          <ComboBox Name="VoiceDevice" Height="32" Margin="0,0,0,7" SelectionChanged="VoiceChanged" AutomationProperties.Name="语音设备"/>
+          <TextBlock Style="{StaticResource Desc}" Text="音色" Margin="0,0,0,3"/>
           <DockPanel>
            <Button DockPanel.Dock="Right" Name="PreviewVoice" Style="{StaticResource Chip}" Content="试听" Margin="6,0,0,0" Click="PreviewVoiceClick" Width="61"/>
            <ComboBox Name="Voices" Height="32" VerticalContentAlignment="Center" SelectionChanged="VoiceChanged"/>
           </DockPanel>
+          <TextBlock Style="{StaticResource Desc}" Text="合成设备" Margin="0,7,0,3"/>
+          <ComboBox Name="VoiceDevice" Height="32" SelectionChanged="VoiceChanged" AutomationProperties.Name="语音设备"/>
           <TextBlock Name="VoiceNote" Style="{StaticResource Desc}" Text="仅在本机播放，不朗读后台主动消息。"/>
           <Grid Margin="0,9,0,0">
            <Grid.ColumnDefinitions><ColumnDefinition Width="44"/><ColumnDefinition/><ColumnDefinition Width="53"/></Grid.ColumnDefinitions>

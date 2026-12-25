@@ -22,9 +22,10 @@ internal sealed partial class Speech:IDisposable {
             }catch(IOException){return false;}
         }
     }
+    internal static bool HasGpu=>File.Exists(Paths.R(@"voices\directml\onnxruntime\__init__.py"));
     internal static string Route(string device)=>device switch{
         "NPU"=>NpuAvailable?"优先使用 Qwen3-TTS 参考音色。失败时用本地 CPU 音色。":"未检测到 FLM 的 NPU 语音模型，将使用本地 CPU 音色。",
-        "GPU"=>File.Exists(Paths.R(@"voices\directml\onnxruntime\__init__.py"))?"DirectML 加速部分语音模型，其他步骤仍用 CPU。":"尚未安装语音 DirectML 组件，请按语音说明安装。",
+        "GPU"=>HasGpu?"DirectML 加速部分语音模型，其他步骤仍用 CPU。":"尚未安装语音 DirectML 组件，请按语音说明安装。",
         _=>"CPU 本地合成，首次需加载。空闲 90 秒后释放。"
     };
     internal static bool HasPack=>new[]{@"voices\python\python.exe",@"voices\worker.py",
@@ -33,7 +34,7 @@ internal sealed partial class Speech:IDisposable {
     readonly DispatcherTimer idle=new(){Interval=TimeSpan.FromSeconds(90)};
     Process worker;
     dynamic windows;
-    WaveOutEvent player;
+    IWavePlayer player;
     CancellationTokenSource synthesizing;
     CancellationTokenSource active;
     internal bool Playing=>active!=null;

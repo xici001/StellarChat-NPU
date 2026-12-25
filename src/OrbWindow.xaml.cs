@@ -144,7 +144,12 @@ internal partial class OrbWindow:Window {
         line.SetBinding(TextBlock.TextProperty,new Binding("Text"){Source=source,Mode=BindingMode.OneWay});
         line.SetResourceReference(TextBlock.ForegroundProperty,mine?"Accent":"Ink");
         line.SetResourceReference(EffectProperty,"TextHalo");
-        var box=new Border{Child=line,Padding=new Thickness(1,1,1,3),Margin=mine?new Thickness(14,0,0,1):new Thickness(0,0,4,1)};
+        var face=new System.Windows.Shapes.Ellipse{Width=22,Height=22,VerticalAlignment=VerticalAlignment.Top,
+            HorizontalAlignment=mine?HorizontalAlignment.Right:HorizontalAlignment.Left,Fill=new ImageBrush(host.Face(mine)){Stretch=Stretch.UniformToFill}};
+        RenderOptions.SetBitmapScalingMode(face,BitmapScalingMode.HighQuality);
+        line.Margin=mine?new Thickness(0,0,28,0):new Thickness(28,0,0,0);
+        var row=new Grid();row.Children.Add(face);row.Children.Add(line);
+        var box=new Border{Child=row,Tag=line,Padding=new Thickness(1,1,1,3),Margin=mine?new Thickness(14,0,0,1):new Thickness(0,0,4,1)};
         box.SetResourceReference(EffectProperty,"TextHalo");
         line.SizeChanged+=(_,_)=>Tail(false);
         Stream.Children.Add(box);Tail(true);

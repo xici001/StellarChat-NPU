@@ -29,7 +29,7 @@ internal partial class ChatWindow {
         LocalPanel.Visibility=api?Visibility.Collapsed:Visibility.Visible;
         Proactive.IsEnabled=!api;
         RestartEngine.IsEnabled=AutoAccess.IsEnabled=DisableAuto.IsEnabled=Accompany.IsEnabled=!api&&!UsingApi;
-        EyeHelp.Text=api?"API 只支持手动分享。勾选允许发图后，向支持视觉的模型发送截图前会单独确认。":
+        EyeHelp.Text=api?"API 只支持手动分享。手动发送的截图及 OCR 文字会一并发给支持视觉的模型。完全权限下不再确认。":
             "点「看屏幕」"+(hot?"或按 Ctrl + Alt + S":"")+"框选，确认后仅在本机识别。限时看屏需单独开启。";
         if(api)ScreenPolicy.Text="API 模式不自动取图。切回本地后可按需授权。";
         else if(!UsingApi)UpdateToolAppearance();
@@ -59,6 +59,7 @@ internal partial class ChatWindow {
     }
     bool ConfirmApiImage(){
         if(!opt.Api.AllowImage){ShowNotice("请先在 API 设置中允许手动发图。");return false;}
+        if(FullMode)return true;
         string host=ApiOptions.Endpoint(opt.Api.Address).Authority;
         return MessageBox.Show(ChatSurface,$"这张截图及其识别文字将发送到 {host}。请确认画面中没有不想分享的信息。继续发送吗？",
             "向 API 分享这张截图",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)==MessageBoxResult.Yes;

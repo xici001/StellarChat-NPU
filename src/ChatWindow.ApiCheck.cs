@@ -6,6 +6,10 @@ internal partial class ChatWindow {
     sealed class ApiFixture:HttpMessageHandler {
         internal int Requests;
         internal string Body="";
+        internal Queue<string> Steps=new();
+        internal Queue<(string name,string arguments)> Calls=new();
+        internal bool RejectTools;
+        internal string Plan="";
         internal bool Auth;
         internal HttpStatusCode Status=HttpStatusCode.OK;
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken token){
@@ -17,10 +21,30 @@ internal partial class ChatWindow {
             if(request.RequestUri.AbsoluteUri!="https://chat.example.invalid/v1/chat/completions"||
                root.GetProperty("model").GetString()!="test-model"||request.Method!=HttpMethod.Post)
                 throw new Exception("wrong endpoint or model");
+            if(root.TryGetProperty("tools",out var tools)){
+                Plan=Body;
+                if(RejectTools)return new HttpResponseMessage(HttpStatusCode.BadRequest);
+                if(Calls.TryDequeue(out var call)){
+                    if(!tools.EnumerateArray().Any(t=>t.GetProperty("function").GetProperty("name").GetString()==call.name))
+                        throw new Exception("tool schema missing");
+                    object Tool(string name,string args,string id)=>new{index=0,id,type="function",function=new{name,arguments=args}};
+                    string Chunk(object x)=>"data: "+JsonSerializer.Serialize(new{choices=new[]{new{delta=new{tool_calls=new[]{x}}}}})+"\n\n";
+                    var response=root.GetProperty("stream").GetBoolean()?
+                        Chunk(Tool(call.name,call.arguments[..3],"call_081"))+Chunk(Tool(null,call.arguments[3..],null))+"data: [DONE]\n\n":
+                        JsonSerializer.Serialize(new{choices=new[]{new{message=new{tool_calls=new[]{Tool(call.name,call.arguments,"call_081")}},finish_reason="tool_calls"}}});
+                    return new HttpResponseMessage(Status){Content=new StringContent(response)};
+                }
+            }
+            if(root.GetProperty("messages").EnumerateArray().Any(m=>m.GetProperty("role").GetString()=="tool")){
+                var messages=root.GetProperty("messages");
+                if(messages.GetArrayLength()!=4||messages[3].GetProperty("tool_call_id").GetString()!="call_081"||
+                   messages[2].GetProperty("tool_calls")[0].GetProperty("id").GetString()!="call_081")throw new Exception("mismatched function return");
+            }
             var parts=new[]{"<thi","nk>internal</think>[","<轻声",">","]好呀，","我们走吧。"};
+            if(Steps.Count>0)parts=new[]{Steps.Dequeue()};
             string text=root.GetProperty("stream").GetBoolean()?
                 string.Concat(parts.Select(p=>"data: "+JsonSerializer.Serialize(new{choices=new[]{new{delta=new{content=p}}}})+"\n\n"))+"data: [DONE]\n\n":
-                JsonSerializer.Serialize(new{choices=new[]{new{message=new{content="完整回复"}}}});
+                JsonSerializer.Serialize(new{choices=new[]{new{message=new{content=parts.Length==1?parts[0]:"完整回复"}}}});
             return new HttpResponseMessage(Status){Content=new StringContent(text)};
         }
     }

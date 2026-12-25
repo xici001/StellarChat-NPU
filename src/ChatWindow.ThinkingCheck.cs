@@ -63,7 +63,7 @@ internal partial class ChatWindow {
                 await WaitUntil(()=>!busy);
                 var time=sw.Elapsed.TotalSeconds;var cpu=(Cpu()-before)*100/time/Environment.ProcessorCount;
                 var record=db.Recent(1).Single();
-                var visible=((TextBlock)orb.Stream.Children.OfType<Border>().Last().Child).Text;
+                var visible=((TextBlock)orb.Stream.Children.OfType<Border>().Last().Tag).Text;
                 Log($"{label} · seconds {time:F2} · CPU {cpu:F2}% · first visible {engine.First:F2}s · reasoning {engine.ReceivedReasoning} · continued {engine.ContinuedAnswer} · answer {record.Reply}");
                 Check(!record.Reply.Contains("<think>")&&record.Reply==visible&&db.MessageCount()==2&&record.User==q&&record.Reply.Length>0,"single final response and matching saved turn");
                 Check(think==engine.ReceivedReasoning,"expected reasoning mode");

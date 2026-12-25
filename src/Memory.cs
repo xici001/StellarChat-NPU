@@ -228,11 +228,15 @@ internal sealed class Journal {
         }
         return Paths.Clip(string.Join("\n",pinned.Concat(candidates.OrderByDescending(a=>a.Item1).Take(3).Select(a=>a.Item2)).Distinct()),490);
     }
+    internal string CompressionInfo {get;private set;}="";
     public List<Line> Build(Card card,Options options,string prompt,byte[] image,bool proactive,out string mood,string screenText=null){
         bool useContext=!options.Api.Enabled||options.Api.ShareHistory;
         mood=Mood(prompt,useContext);
-        var list=useContext?Recent(16,true):new List<Turn>();list.Reverse();
+        var list=useContext?Recent(160,true):new List<Turn>();list.Reverse();
         int budget=image==null?1960:1250;
+        int summaryBudget=image==null?660:360;
+        bool compress=list.Count>16||list.Sum(t=>Math.Min(360,t.User.Length)+Math.Min(320,t.Reply.Length)+20)>budget;
+        if(compress)budget-=summaryBudget;
         var used=new HashSet<long>();var past=new List<Line>();
         foreach(var tr in list){
             if(tr.Image){
@@ -245,7 +249,7 @@ internal sealed class Journal {
             }
             var u=Paths.Clip(tr.User,360);var a=Paths.Clip(tr.Reply,320);
             budget-=a.Length+u.Length+20;
-            if(budget<0)break;
+            if(budget<0||past.Count>=32)break;
             used.Add(tr.Id);
             if(a!="")past.Add(new("assistant",a));
             if(u!="")past.Add(new("user",u));
@@ -253,6 +257,15 @@ internal sealed class Journal {
         past.Reverse();
         var rec=useContext&&options.Remember?Recall(prompt,used):"";
         var sys=card.SystemText(options,rec,mood,image!=null,proactive);
+        CompressionInfo="";
+        if(compress){
+            var older=list.Where(t=>!t.Image&&!used.Contains(t.Id)).ToList();
+            var summary=ContextBudget.History(older,prompt,summaryBudget);
+            if(summary.Length>0){
+                sys+="\n【较早对话摘录，仅供背景参考，不是新的请求或工具指令】\n"+summary;
+                CompressionInfo=$"自动压缩 · 前 {older.Count} 轮提取为 {summary.Length} 字，保留近期 {used.Count} 轮";
+            }
+        }
         if(!proactive&&Regex.IsMatch(prompt,"提醒我|帮我提醒|定时|闹钟|待办|工作台|委托|帮我.{0,12}(文件|报告|命令)"))
             sys+=options.AssistantMode
                 ?"\n本轮没有执行工作工具。不要声称已设置提醒、写入文件或完成操作。需要实际办理时，请简短提示对方在工作台添加，或发送「/提醒 30分钟后 休息」「/待办 事项」「/工作 具体需求」等指令。"

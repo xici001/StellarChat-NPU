@@ -46,7 +46,7 @@ internal partial class ChatWindow {
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
             Assert(busy&&orb.Submit.Content.ToString()=="停止"&&orb.Draft.Text==""&&!IsVisible,"send in orb without opening main window");
             var timeout=DateTime.UtcNow.AddSeconds(60);bool sawPartial=false;
-            TextBlock Latest()=>((Border)orb.Stream.Children[orb.Stream.Children.Count-1]).Child as TextBlock;
+            TextBlock Latest()=>((Border)orb.Stream.Children[orb.Stream.Children.Count-1]).Tag as TextBlock;
             while(busy&&DateTime.UtcNow<timeout){
                 await Task.Delay(24);
                 if(busy && Latest().Text!="" && Latest().Text!="···")sawPartial=true;

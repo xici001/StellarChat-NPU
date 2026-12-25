@@ -61,15 +61,15 @@ internal partial class ChatWindow {
     }
     TextBlock Bubble(string text,bool me,DateTime at,bool image=false,long turn=0){
         var row=new Grid{Margin=new Thickness(0,2,0,13),HorizontalAlignment=me?HorizontalAlignment.Right:HorizontalAlignment.Left};
-        if(!me){
-            var bg=new Border{Width=38,Height=38,HorizontalAlignment=HorizontalAlignment.Left,VerticalAlignment=VerticalAlignment.Top,Background=Color("#FFDFE9"),BorderThickness=new Thickness(1),BorderBrush=Brushes.White,CornerRadius=new CornerRadius(19)};
-            var face=new Ellipse{Fill=new ImageBrush(head){Stretch=Stretch.UniformToFill}};
+        {
+            var bg=new Border{Width=38,Height=38,HorizontalAlignment=me?HorizontalAlignment.Right:HorizontalAlignment.Left,VerticalAlignment=VerticalAlignment.Top,Background=Color("#FFDFE9"),BorderThickness=new Thickness(1),BorderBrush=Brushes.White,CornerRadius=new CornerRadius(19)};
+            var face=new Ellipse{Fill=new ImageBrush(Face(me)){Stretch=Stretch.UniformToFill}};
             RenderOptions.SetBitmapScalingMode(face,BitmapScalingMode.HighQuality);
             bg.Child=face;
             row.Children.Add(bg);
         }
         var br=new Border{CornerRadius=me?new CornerRadius(15,4,15,15):new CornerRadius(4,15,15,15),
-            Margin=me?new Thickness(44,0,0,0):new Thickness(48,0,24,0),Padding=new Thickness(14,9,14,10),
+            Margin=me?new Thickness(24,0,48,0):new Thickness(48,0,24,0),Padding=new Thickness(14,9,14,10),
             BorderThickness=new Thickness(1),MaxWidth=520,ToolTip=at.ToString("yyyy-MM-dd HH:mm")};
         br.SetResourceReference(EffectProperty,"TextHalo");
         br.SetResourceReference(Border.BackgroundProperty,me?"BubbleMe":"Bubble");
@@ -119,7 +119,7 @@ internal partial class ChatWindow {
             ShowNotice("已关闭自动看屏和定时陪伴。");return;
         }
         if(msg==""&&picture==null){if(orb==null)Input.Focus();else orb.FocusEditor();return;}
-        if(picture!=null&&(opt.AssistantMode||msg.StartsWith('/')||msg.StartsWith('／'))&&WorkRequest.Parse(msg)!=null){ShowNotice("工作指令不能附带画面。请先移除截图，再发送。");return;}
+        if(picture!=null&&WorkRequest.Explicit(msg)&&WorkRequest.Parse(msg)!=null){ShowNotice("工作指令不能附带画面。请先移除截图，再发送。");return;}
         if(UsingApi&&picture!=null&&!ConfirmApiImage())return;
         if(msg=="")msg="看看这张画面，你注意到了什么？";
         var bytes=picture;
@@ -135,7 +135,7 @@ internal partial class ChatWindow {
         if(busy||exiting||UsingApi&&auto)return;
         if(!micReply)CancelMicrophone();
         if(!auto)StopSpeech(false);
-        if(!opt.AssistantMode&&!auto&&(msg.StartsWith('/')||msg.StartsWith('／'))&&WorkRequest.Parse(msg)!=null){
+        if(!opt.AssistantMode&&!auto&&WorkRequest.Explicit(msg)&&WorkRequest.Parse(msg)!=null){
             ShowNotice("陪伴模式已暂停工作工具。这条指令没有发送。点「陪伴模式」可切换到助手模式。");
             if(Input.Text.Length==0)Input.Text=msg;
             return;
@@ -153,8 +153,9 @@ internal partial class ChatWindow {
         if(!auto)userBlock=Bubble(msg,true,last,shot!=null);
         else if(shot!=null)AddTime("看屏陪伴 · 已分享所选区域");
         var targetBlock=Bubble("···",false,last);targetBlock.SetResourceReference(TextBlock.ForegroundProperty,"Accent");ToBottom();
+        bool escape=!preview&&job!=null&&(job.Desktop||job.Verb is "电脑" or "工作")&&RegisterHotKey(hwnd,505,0x4000,0x1B);
         try{
-            string direct=job==null?null:await RunWork(job,targetBlock,ct);
+            string direct=job==null?null:await RunWork(job,targetBlock,ct,question:msg);
             if(job==null&&ScreenTool.AllowedForTurn(ScreenEnabled,auto,shot!=null,msg)){
                 shot=await ReadForQuestion(msg,targetBlock,ct);
                 if(shot!=null&&userBlock?.Parent is StackPanel stack){
@@ -218,6 +219,7 @@ internal partial class ChatWindow {
                 ShowNotice(ex is HttpRequestException?"本地引擎连接中断，请在设置中重启引擎。":ex.Message);
             }
         }finally{
+            if(escape)UnregisterHotKey(hwnd,505);
             if(toolTurn&&shot!=null)Array.Clear(shot);
             toolTurn=readingScreen=false;
             sending?.Dispose();sending=null;last=DateTime.Now;

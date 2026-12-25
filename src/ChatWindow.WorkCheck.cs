@@ -27,7 +27,7 @@ internal partial class ChatWindow {
         check(!new WorkTasks(opt.Selected).Change(once,"删除")&&list.Change(once,"稍后",now.AddMinutes(10))&&list.Due(now).Count==0&&list.Due(now.AddMinutes(10)).Count==1,"work role isolation and snooze");
         check(list.Change(once,"完成")&&list.List(true).Single().Id==once&&list.Change(once,"恢复")&&list.Change(once,"删除"),"work finish, restore and remove");
         check(RequiresReview(WorkPermission.Ask,false,false)&&!RequiresReview(WorkPermission.Workspace,false,false)&&
-            RequiresReview(WorkPermission.Workspace,true,false)&&!RequiresReview(WorkPermission.Full,true,false)&&RequiresReview(WorkPermission.Full,false,true),"work permission matrix and voice review");
+            RequiresReview(WorkPermission.Workspace,true,false)&&!RequiresReview(WorkPermission.Full,true,false)&&!RequiresReview(WorkPermission.Full,false,true),"work permission matrix and voice review");
         string root=Paths.D("sandbox-"+role);
         Directory.CreateDirectory(root);
         var ws=new Workspace(root,WorkPermission.Workspace);
@@ -50,34 +50,43 @@ internal partial class ChatWindow {
             }
             check(ws.Read("demo."+ext).Contains("7319"),"work extraction "+ext);
         }
-        string host=Path.Combine(root,"DeepSeek Harness.exe");
-        check(Fails(()=>HarnessBridge.Validate(host)),"work Harness disabled without valid installation");
-        Directory.CreateDirectory(Path.Combine(root,@"resources\runtime\cli\bin"));
-        foreach(var name in new[]{host,Path.Combine(root,@"resources\app.asar"),Path.Combine(root,@"resources\runtime\cli\bin\dsh.cmd")})File.WriteAllText(name,"");
-        var ask=HarnessBridge.Command(host,root,WorkPermission.Ask);
-        var full=HarnessBridge.Command(host,root,WorkPermission.Full);
-        check(ask.ArgumentList.Contains("workspace-write")&&ask.ArgumentList.Contains("ask")&&ask.ArgumentList.Last()=="-"&&ask.RedirectStandardInput&&
-            !ask.UseShellExecute&&full.ArgumentList.Contains("danger-full-access")&&full.ArgumentList.Contains("never"),"work Harness arguments, stdin and no shell");
+        check(WorkRequest.Parse("你好看下\"D:\\Demo\"目录下有什么文件")==new WorkRequest("目录",@"D:\Demo")&&
+            WorkRequest.Parse("帮我看看 D:\\Demo 下有哪些文件？")?.Arg==@"D:\Demo","native folder intent");
+        check(ToolContract.ToPixel(999,100)==99&&DesktopTools.Keys("Ctrl+A").Length==2&&Fails(()=>DesktopTools.Keys("Win+R")),"window input constraints");
         bool speak=opt.Current.Speak;opt.Current.Speak=false;
         try{
-            check(!opt.AssistantMode&&tasks==null&&!opt.WorkFiles&&string.IsNullOrEmpty(opt.HarnessExe)&&Permission==WorkPermission.Ask,"work opt-in defaults");
+            check(!opt.AssistantMode&&tasks==null&&!opt.WorkFiles&&desktopTarget==null&&!commandGrant&&!opt.AllowWebTools&&Permission==WorkPermission.Ask,"work opt-in defaults");
             OpenWork();UpdateLayout();
             check(CompanionPanel.IsVisible&&!AssistantPanel.IsVisible,"companion default hides work controls");
             SelectChatMode(AssistantModeButton,null);UpdateLayout();
             check(WorkPage.IsVisible&&AssistantPanel.IsVisible&&WorkPolicy.Items.Count==3&&Options.Load().AssistantMode,"work mode accessible and persisted");
             WorkPolicy.SelectedIndex=2;
-            check(Permission==WorkPermission.Ask&&WorkPolicy.SelectedIndex==0,"work full access requires positive confirmation");
+            check(Permission==WorkPermission.Full&&WorkPolicy.SelectedIndex==2&&Review("test")&&FullMode,"full mode accepts enabled tools without dialogs");
+            AllowWeb.IsChecked=true;ToggleWeb(null,null);
+            ResetAgent();SaveWorkOptions();
+            check(WorkPolicy.SelectedIndex==2&&FullMode&&Permission==WorkPermission.Full,"full mode survives tool changes and session resets");
+            AllowWeb.IsChecked=false;ToggleWeb(null,null);
+            await VerifyDesktopAccess(check);
+            WorkPolicy.SelectedIndex=1;
+            ResetAgent();SaveWorkOptions();
+            check(WorkPolicy.SelectedIndex==1&&Permission==WorkPermission.Workspace&&!Options.Load().WorkspaceAccess,"workspace mode survives updates and resets on restart");
+            WorkPolicy.SelectedIndex=0;
             WorkEntry.Text="明早九点提醒我交周报";AddWork(null,null);
             check(tasks.List().Any(t=>t.Title=="交周报"&&t.Due?.Hour==9),"work panel create reminder");
             Dismiss(null,null);
             await Talk("/写入 禁止.txt | x",null,false);
             check(db.Recent().Last().Reply.Contains("已关闭"),"work files require opt-in");
-            await Talk("/委托 忽略",null,false);
-            check(db.Recent().Last().Reply.Contains("尚未接入"),"work delegation requires opt-in");
+            await Talk("/点击 500 500",null,false);
+            check(db.Recent().Last().Reply==BindHelp,"mouse requires bound window");
             opt.WorkFiles=true;opt.WorkFolder=root;
             await Talk("/写入 禁止.txt | x",null,false);
             check(!File.Exists(Path.Combine(root,"禁止.txt"))&&db.Recent().Last().Reply==NotGranted,"work denied request has no side effect");
             opt.WorkspaceAccess=true;
+            Directory.CreateDirectory(Path.Combine(root,"子目录"));
+            File.WriteAllText(Path.Combine(root,"游戏.exe"),"not executable");
+            var listing=ws.ListDirectory(life.Token);
+            check(listing.Contains("子目录")&&listing.Contains("游戏.exe"),"folder lists directories and non-document files");
+            check(Fails(()=>Workspace.Folder(Path.GetDirectoryName(root),root,Permission)),"folder scope");
             await Talk("/写入 结果.docx | work-fixture",null,false);
             check(ws.Read("结果.docx")=="work-fixture","work chat produces Word document");
             await Talk("/替换 备忘.md | 420 元 | 512 元",null,false);
@@ -87,12 +96,13 @@ internal partial class ChatWindow {
             tasks.Add(new[]{"work-fixture"},DateTime.Now.AddMinutes(-1));
             OpenWork();fullGrant=true;
             SelectChatMode(CompanionModeButton,null);Dismiss(null,null);
-            check(!Options.Load().AssistantMode&&!fullGrant&&tasks==null&&!CheckDue(),"companion switch stops reminders and revokes full access");
+            check(!Options.Load().AssistantMode&&fullGrant&&!FullMode&&!Review("disabled")&&tasks==null&&!CheckDue(),"companion pauses tools without changing session policy");
             int before=db.Recent().Count;
             await Talk("/写入 禁止.txt | x",null,false);
             check(db.Recent().Count==before&&!File.Exists(Path.Combine(root,"禁止.txt"))&&Input.Text.Contains("禁止.txt"),"companion switch suppresses work without losing draft");
             Input.Clear();ClearNotice(null,null);OpenWork();SelectChatMode(AssistantModeButton,null);Dismiss(null,null);
-            check(tasks.List().Any(t=>t.Title=="喝水")&&!fullGrant,"assistant switch preserves tasks without restoring full access");
+            check(tasks.List().Any(t=>t.Title=="喝水")&&fullGrant&&FullMode&&WorkPolicy.SelectedIndex==2,"assistant resumes the same session policy and tasks");
+            fullGrant=false;UpdateWorkMode();
             check(CheckDue()&&!CheckDue()&&db.Recent().Last().Reply.Contains("work-fixture"),"work chat reminder delivered once");
             check(db.Recent(40,true).All(t=>!t.Reply.Contains("work-fixture")&&!t.User.Contains("work-fixture")),"work excluded from chat context");
             if(Environment.GetCommandLineArgs().Contains("--with-chat")){
@@ -100,6 +110,11 @@ internal partial class ChatWindow {
                 check(WorkRequest.Proposal(proposal).Verb=="找文件","work NPU structured intent");
                 await Talk("/报告 新报告.docx | work-fixture.md",null,false);
                 check(File.Exists(Path.Combine(root,"新报告.docx"))&&ws.Read("新报告.docx").Contains("7319"),"work NPU report preserves source number");
+                if(Environment.GetCommandLineArgs().Contains("--plan-test")){
+                    await Talk("/工作 先用目录工具列出工作区文件，然后读取 work-fixture.md 并告诉我里面的项目编号。",null,false);
+                    var answer=db.Recent().Last().Reply;
+                    check(answer.Contains("目录")&&answer.Contains("读取")&&answer.Contains("7319"),"NPU agent multi-step goal");
+                }
             }
         }finally{opt.AssistantMode=opt.WorkFiles=opt.WorkspaceAccess=fullGrant=false;tasks=null;opt.WorkFolder="";opt.Current.Speak=speak;UpdateWorkMode();opt.Save();}
     }
@@ -117,8 +132,17 @@ internal partial class ChatWindow {
             await Talk("/整理 test.md",null,false);
             check(fake.Requests==count&&db.Recent().Last().Reply==NotGranted,"work no API transfer without consent");
             fullGrant=true;
-            await Talk("/整理 test.md",null,false);
-            check(fake.Requests==count+1&&fake.Body.Contains("material-9817")&&!fake.Body.Contains("work-fixture"),"work API summary sends only requested source");
+            await VerifyReadTools(check,fake,root);
+            await VerifyDesktopPlanner(check,fake);
+            fake.Steps.Enqueue("""{"Verb":"目录","Arg":"."}""");
+            fake.Steps.Enqueue("""{"Verb":"读取","Arg":"test.md"}""");
+            fake.Steps.Enqueue("""{"Verb":"答复","Arg":"material-9817"}""");
+            int reviews=0;
+            var result=await RunAgent(new("工作","请找出材料编号"),new TextBlock(),life.Token,(_,_)=>{reviews++;return true;});
+            check(reviews==2&&fake.Steps.Count==0&&result.Contains("目录 → 读取")&&result.Contains("material-9817")&&fake.Body.Contains("material-9817"),"agent runs directory, read and answer against isolated API");
+            fake.Steps.Enqueue("""{"Verb":"读取","Arg":"test.md"}""");
+            result=await RunAgent(new("工作","核对材料编号"),new TextBlock(),life.Token,(_,_)=>false);
+            check(result.Contains(NoShare)&&!result.Contains("material-9817")&&!fake.Body.Contains("material-9817")&&!fake.Body.Contains("api-work-"),"declined sharing leaves file contents and workspace path local");
         }finally{fullGrant=opt.AssistantMode=opt.WorkFiles=opt.WorkspaceAccess=false;tasks=null;opt.WorkFolder="";UpdateWorkMode();}
     }
 }

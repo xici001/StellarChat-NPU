@@ -15,18 +15,20 @@ internal static class ModelApi {
         _=>"请求失败，请检查服务状态。"
     };
     internal static async Task<string> Send(ApiOptions api,List<Line> messages,Action<string> display,
-        CancellationToken cancel,HttpClient transport=null){
+        CancellationToken cancel,HttpClient transport=null,ModelTools tools=null){
         if(!api.Enabled||string.IsNullOrWhiteSpace(api.Model))throw new InvalidOperationException("请在设置里填写 API 连接信息。");
         if(!api.AllowImage&&messages.Any(m=>m.content is not string))throw new InvalidOperationException("API 的手动图片发送未开启。");
         using var timeout=CancellationTokenSource.CreateLinkedTokenSource(cancel);
         timeout.CancelAfter(TimeSpan.FromSeconds(120));
         var ct=timeout.Token;
         try{
+            object body=tools?.Body(api,messages)??new {model=api.Model,messages,stream=api.Stream};
             using var request=new HttpRequestMessage(HttpMethod.Post,ApiOptions.Endpoint(api.Address)){
-                Content=new StringContent(JsonSerializer.Serialize(new {model=api.Model,messages,stream=api.Stream}),Encoding.UTF8,"application/json")
+                Content=new StringContent(JsonSerializer.Serialize(body),Encoding.UTF8,"application/json")
             };
             api.Authorize(request);
             using var reply=await (transport??Client).SendAsync(request,HttpCompletionOption.ResponseHeadersRead,ct);
+            if(tools?.Planning==true&&(int)reply.StatusCode is 400 or 422)throw new ModelTools.Unsupported();
             if(!reply.IsSuccessStatusCode)throw new InvalidOperationException($"API · HTTP {(int)reply.StatusCode}  "+Failure(reply.StatusCode));
             using var input=new StreamReader(await reply.Content.ReadAsStreamAsync(ct),Encoding.UTF8);
             var raw=new StringBuilder();
@@ -40,9 +42,13 @@ internal static class ModelApi {
                 if(!root.TryGetProperty("choices",out var choices)||choices.ValueKind!=JsonValueKind.Array||choices.GetArrayLength()==0)return;
                 var first=choices[0];
                 if(first.ValueKind!=JsonValueKind.Object)return;
-                if(first.TryGetProperty("finish_reason",out var finish)&&finish.ValueKind==JsonValueKind.String)ended=true;
-                if(!first.TryGetProperty(streaming?"delta":"message",out var part)||part.ValueKind!=JsonValueKind.Object||
-                   !part.TryGetProperty("content",out var chunk)||chunk.ValueKind!=JsonValueKind.String)return;
+                if(first.TryGetProperty("finish_reason",out var finish)&&finish.ValueKind==JsonValueKind.String){
+                    if(tools?.Planning==true&&finish.GetString() is not ("tool_calls" or "stop"))throw new InvalidOperationException(ModelTools.Missing);
+                    ended=true;
+                }
+                if(!first.TryGetProperty(streaming?"delta":"message",out var part)||part.ValueKind!=JsonValueKind.Object)return;
+                tools?.Accept(part);
+                if(tools?.Planning==true||!part.TryGetProperty("content",out var chunk)||chunk.ValueKind!=JsonValueKind.String)return;
                 raw.Append(chunk.GetString());
                 string text=Engine.VisibleAnswer(raw.ToString());
                 if(text.Length==0||text==visible)return;
@@ -63,6 +69,7 @@ internal static class ModelApi {
                 }
             }
             ct.ThrowIfCancellationRequested();
+            if(ended&&tools?.Planning==true)return "";
             if(!ended||visible.Length==0)throw new InvalidOperationException("API 没有返回完整正文。请确认支持 Chat Completions，或关闭流式再试。");
             return visible;
         }catch(OperationCanceledException) when(!cancel.IsCancellationRequested){

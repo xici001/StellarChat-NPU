@@ -1,0 +1,14 @@
+{
+  "name": "stats",
+  "description": "本地统计一段文字的字符数和行数，参数为 text。",
+  "command": "powershell.exe",
+  "args": [
+    "-NoLogo",
+    "-NoProfile",
+    "-NonInteractive",
+    "-ExecutionPolicy",
+    "RemoteSigned",
+    "-File",
+    ".\\stats.ps1"
+  ]
+}

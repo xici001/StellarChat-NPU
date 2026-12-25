@@ -21,7 +21,7 @@ internal partial class ChatWindow {
         if(Confirming){CancelDeletion(null,null);return;}
         if(InManager){LeaveManager();return;}
         if(previewing)StopSpeech(false);
-        CancelProbe();ApiSecret.Clear();
+        pendingAvatars.Clear();CancelProbe();ApiSecret.Clear();
         Overlay.Visibility=Visibility.Collapsed;Main.IsEnabled=true;Input.Focus();
     }
     void ListCards(string selected){
@@ -45,7 +45,7 @@ internal partial class ChatWindow {
             "点麦克风开始。停顿约 1.2 秒结束一句，点方块或按 Esc 取消。开启朗读后可听到回复。连续对话建议戴耳机。":
             "可选功能。请先运行 Install-Microphone.cmd 安装本地中文识别。安装后点麦克风才会录音。";
         LoadOptions();
-        ListCards(opt.Selected);
+        pendingAvatars.Clear();ListCards(opt.Selected);
         Nick.Text=opt.CallMe;Preferences.Text=opt.Custom;ReplyStyle.SelectedItem=opt.Style;
         UseMemory.IsChecked=opt.Remember;Proactive.IsChecked=opt.Reach;FromHour.SelectedIndex=opt.QuietFrom;ToHour.SelectedIndex=opt.QuietTo;
         Accompany.Content=watchUntil>DateTime.Now?"停止看屏陪伴":"开启 30 分钟看屏陪伴";
@@ -56,6 +56,7 @@ internal partial class ChatWindow {
         usage+=speech.WorkingSet/1073741824d;
         string currentModel=UsingApi?"API · "+opt.Api.Model:$"Qwen3.5-{engine.Size}  ·  {engine.Device}  ·  "+(engine.Loaded?"已加载":"待机")+"\n"+stats;
         Info.Text=currentModel+$"\n应用合计工作集约 {usage:F2} GiB（含共享页）\n"+(vectors.Error?"本地关键词检索":"本地 SQLite")+(speech.Loaded?"  ·  语音 "+speech.ActiveDevice:"");
+        if(db.CompressionInfo!="")Info.Text+="\n"+db.CompressionInfo;
         Panel(true);
     }
     async void ApplyClick(object s,RoutedEventArgs e){
@@ -76,10 +77,12 @@ internal partial class ChatWindow {
         string old=opt.Selected;
         string key=choices.Keys.ElementAt(Cards.SelectedIndex);
         next.Edited=role==originalRole?null:role;
+        bool changedFaces=pendingAvatars.Count>0;
+        try{SaveAvatars();}catch{ErrorSetting("头像保存失败，请检查 config 目录的写入权限。");return;}
         bool refresh=old!=key||next.Edited!=opt.Current.Edited;
         bool switchModel=!api&&(size!=engine.Size||engine.Device!=device);
         bool changeRoute=wasApi!=api||api&&(opt.Api.Address!=nextApi.Address||opt.Api.AllowImage!=nextApi.AllowImage);
-        if(changeRoute){fullGrant=false;UpdateWorkMode();ReleaseTool(false);StopWatch();lastLook=default;DetachClick(null,null);}
+        if(changeRoute){ResetAgent();UpdateWorkMode();ReleaseTool(false);StopWatch();lastLook=default;DetachClick(null,null);}
         if(api)engine.Stop();
         opt.Api=nextApi;opt.Api.Enabled=api;
         StopSpeech(switchModel||!next.Speak||next.Voice!=opt.Current.Voice||next.SpeechDevice!=opt.Current.SpeechDevice||old!=key);
@@ -95,7 +98,7 @@ internal partial class ChatWindow {
             ReleaseTool(false);lastLook=default;StopWatch();
             if(old!=opt.Selected){Input.Clear();DetachClick(null,null);}
             SetCard();
-        }
+        }else if(changedFaces){LoadFaces(OriginalFace(key));Reload();}
         Dismiss(null,null);
         SetStatus();
         if(api)return;
@@ -172,13 +175,15 @@ internal partial class ChatWindow {
         }
         Render("first");Bubble("今天改了六遍方案，最后又换回原来的。",true,DateTime.Now);
         Bubble("六遍诶……那句「还是第一版好」听着真的好委屈。先让我抱一会儿。",false,DateTime.Now);
-        Render("chat");SettingsClick(null,null);Render("settings");
+        Render("chat");SettingsClick(null,null);Render("settings",452,810);
         Provider.SelectedIndex=1;ApiAddress.Text="https://api.example.com/v1";ApiModel.Text="example-chat";Render("api");
         Provider.SelectedIndex=0;MemoryClick(null,null);Render("memory");
         Dismiss(null,null);opt.AssistantMode=true;tasks=new WorkTasks(opt.Selected);WorkClick(null,null);
+        Grant(FakeWindow(1,"notepad",@"C:\Demo\notepad.exe","工作便签"));
+        Grant(FakeWindow(2,"mspaint",@"C:\Demo\mspaint.exe","未命名"));
         // Lay out the scrolling sheet at the capture height before taking the snapshot.
-        GlassRoot.Measure(new Size(452,855));GlassRoot.Arrange(new Rect(0,0,452,855));GlassRoot.UpdateLayout();
-        Sheet.InvalidateScrollInfo();Sheet.InvalidateMeasure();Render("work",452,855);
+        GlassRoot.Measure(new Size(452,1270));GlassRoot.Arrange(new Rect(0,0,452,1270));GlassRoot.UpdateLayout();
+        Sheet.InvalidateScrollInfo();Sheet.InvalidateMeasure();Render("work",452,1270);
         opt.AssistantMode=false;tasks=null;RefreshModePage();Render("companion",452,510);
         Dismiss(null,null);Render("compact",380,510);
         engine.Dispose();vectors.Dispose();sysIcon.Dispose();

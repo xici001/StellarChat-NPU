@@ -8,13 +8,45 @@ internal sealed class Workspace {
     const int MaxText=24000;
     internal readonly string Root;
     readonly bool full;
-    internal Workspace(string folder,WorkPermission permission){
-        if(string.IsNullOrEmpty(folder)||!Path.IsPathFullyQualified(folder)||!Directory.Exists(folder))
-            throw new InvalidOperationException("请先在工作台选择工作文件夹。");
+    internal Workspace(string folder,WorkPermission permission,bool listing=false){
+        if(string.IsNullOrEmpty(folder)||!Regex.IsMatch(folder,@"^[A-Za-z]:[\\/]")||folder.AsSpan(2).Contains(':'))
+            throw new InvalidOperationException("请选择本机工作文件夹，或指定绝对路径。");
         Root=Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
-        if(Root==Path.GetPathRoot(Root)||Root.StartsWith(@"\\")||Root.AsSpan(2).Contains(':')||NetworkDrive(Root))throw new InvalidOperationException("请选择本机的具体工作文件夹。");
+        if((!listing&&Root==Path.GetPathRoot(Root))||Root.StartsWith(@"\\")||Root.AsSpan(2).Contains(':')||NetworkDrive(Root))throw new InvalidOperationException("请选择本机的具体工作文件夹。");
         full=permission==WorkPermission.Full;
         CheckChain(Root);
+        if(!Directory.Exists(Root))throw new InvalidOperationException("找不到文件夹或无权访问。请核对路径。");
+    }
+    internal static string Folder(string requested,string configured,WorkPermission mode){
+        requested=requested.Trim().Trim('"','“','”','「','」');
+        if(requested.Length==0)requested=configured??"";
+        if(requested.Length==0)throw new InvalidOperationException("请指定文件夹，或在工作台选择工作区。");
+        if(!Path.IsPathFullyQualified(requested)&&string.IsNullOrWhiteSpace(configured))
+            throw new InvalidOperationException("请先选工作区，或输入盘符开头的完整路径。");
+        string path=Path.TrimEndingDirectorySeparator(Path.IsPathFullyQualified(requested)?Path.GetFullPath(requested):Path.GetFullPath(requested,configured));
+        if(!Regex.IsMatch(path,@"^[A-Za-z]:\\")||path.AsSpan(2).Contains(':'))throw new InvalidOperationException("仅支持本机磁盘。");
+        if(mode==WorkPermission.Workspace&&!string.IsNullOrEmpty(configured)){
+            string root=Path.TrimEndingDirectorySeparator(Path.GetFullPath(configured));
+            if(!path.Equals(root,StringComparison.OrdinalIgnoreCase)&&!path.StartsWith(root+"\\",StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("超出工作区，未读取。请在工作台重新选择文件夹。");
+        }
+        return path;
+    }
+    internal string ListDirectory(CancellationToken ct){
+        var entries=new List<(bool Folder,string Name)>();
+        bool truncated=false;
+        foreach(var item in new DirectoryInfo(Root).EnumerateFileSystemInfos()){
+            ct.ThrowIfCancellationRequested();
+            if((item.Attributes&(FileAttributes.Hidden|FileAttributes.System))!=0)continue;
+            if(entries.Count>=5000){truncated=true;break;}
+            entries.Add((item is DirectoryInfo,item.Name+((item.Attributes&FileAttributes.ReparsePoint)!=0?"  (链接)":"")));
+        }
+        int folders=entries.Count(i=>i.Folder);
+        string summary=$"仅列举目录第一层  {Root}\n{(truncated?"前 5000 项中有 ":"")}{folders} 个文件夹，{entries.Count-folders} 个文件。"+
+            "\n文件数只统计直接放在这一层的普通文件，子目录均未进入，内部情况未知。";
+        var sorted=entries.OrderByDescending(i=>i.Folder).ThenBy(i=>i.Name,StringComparer.CurrentCultureIgnoreCase);
+        return summary+"\n"+string.Join("\n",sorted.Take(100).Select(i=>(i.Folder?"文件夹名  ":"普通文件名  ")+i.Name))+
+            (entries.Count>100?"\n仅返回前 100 项。":"");
     }
     static bool NetworkDrive(string path)=>new DriveInfo(Path.GetPathRoot(path)).DriveType==DriveType.Network;
     static void CheckChain(string path){
@@ -31,11 +63,11 @@ internal sealed class Workspace {
             throw new InvalidOperationException("请提供一个本机文件名。");
         string path=Path.GetFullPath(name,Root);
         if(path.StartsWith(@"\\")||path.AsSpan(2).Contains(':')||NetworkDrive(path)||
-           !full&&!path.StartsWith(Root+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase))
+           !full&&!path.StartsWith(Path.EndsInDirectorySeparator(Root)?Root:Root+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("文件超出了工作区，未操作。请重新选择文件夹。");
         CheckChain(path);
         var leaf=Path.GetFileName(path);
-        if(!Allowed(leaf,output))throw new InvalidOperationException(output?"仅能新建 .txt、.md 和 .docx。":"请选择常用文本、CSV、Word、Excel 或 PowerPoint 文件。");
+        if(!Allowed(leaf,output))throw new InvalidOperationException(output?"仅能新建 .txt、.md 和 .docx。":"请选择常用文本、PDF、CSV、Word、Excel 或 PowerPoint 文件。");
         if(output){
             if(!Directory.Exists(Path.GetDirectoryName(path)))throw new InvalidOperationException("目标文件夹不存在。");
             if(File.Exists(path))throw new InvalidOperationException("同名文件已存在，请换一个名字。原件没有被覆盖。");
@@ -45,7 +77,7 @@ internal sealed class Workspace {
     static bool Allowed(string leaf,bool output){
         if(leaf.StartsWith('.')||leaf.StartsWith("~$")||Regex.IsMatch(leaf,@"^(?:COM\d|LPT\d|CON|NUL|PRN|AUX)\.",RegexOptions.IgnoreCase))return false;
         string ext=Path.GetExtension(leaf).ToLowerInvariant();
-        return ext is ".txt" or ".md" or ".docx"||!output&&ext is ".csv" or ".tsv" or ".log" or ".xlsx" or ".pptx" or ".json" or ".xml" or ".cs" or ".py" or ".js" or ".html";
+        return ext is ".txt" or ".md" or ".docx"||!output&&ext is ".csv" or ".tsv" or ".log" or ".xlsx" or ".pptx" or ".json" or ".xml" or ".cs" or ".py" or ".js" or ".html" or ".pdf" or ".ini" or ".yml" or ".yaml" or ".cpp" or ".ts" or ".css" or ".ps1";
     }
     internal string Search(string query,bool content,CancellationToken token){
         query=query.Trim();
@@ -61,9 +93,9 @@ internal sealed class Workspace {
                 token.ThrowIfCancellationRequested();
                 if(++count>3000||list.Count>=30){limit=true;break;}
                 string leaf=Path.GetFileName(file);
-                if(leaf.StartsWith('.')||leaf is "node_modules" or "bin" or "obj")continue;
+                if(ToolContract.ExcludedRoots.Contains(leaf,StringComparer.OrdinalIgnoreCase)||leaf=="node_modules")continue;
                 if(Directory.Exists(file)){pending.Enqueue(file);continue;}
-                if(!Allowed(leaf,false))continue;
+                if(content&&!Allowed(leaf,false))continue;
                 string relative=Path.GetRelativePath(Root,file);
                 if(!content){
                     if(query is "" or "*"||relative.Contains(query,StringComparison.OrdinalIgnoreCase)||
@@ -126,7 +158,16 @@ internal sealed class Workspace {
         if(stream.Length>12*1024*1024)throw new InvalidOperationException("文件超过 12 MiB，请先拆分。");
         string ext=Path.GetExtension(path).ToLowerInvariant();
         string text;
-        if(ext is ".docx" or ".pptx" or ".xlsx")text=Office(stream,ext);
+        if(ext==".pdf"){
+            using var pdf=UglyToad.PdfPig.PdfDocument.Open(stream);
+            var pages=new StringBuilder();
+            foreach(var page in pdf.GetPages()){
+                pages.AppendLine(UglyToad.PdfPig.DocumentLayoutAnalysis.TextExtractor.ContentOrderTextExtractor.GetText(page));
+                if(pages.Length>MaxText)break;
+            }
+            text=pages.ToString();
+        }
+        else if(ext is ".docx" or ".pptx" or ".xlsx")text=Office(stream,ext);
         else{
             using var r=new StreamReader(stream,new UTF8Encoding(false,true),true);
             char[] b=new char[MaxText+1];int n=r.ReadBlock(b,0,b.Length);text=new string(b,0,n);

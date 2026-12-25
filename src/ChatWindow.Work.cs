@@ -10,10 +10,28 @@ internal partial class ChatWindow {
     int shown;
     WorkPermission Permission=>fullGrant?WorkPermission.Full:opt.WorkspaceAccess?WorkPermission.Workspace:WorkPermission.Ask;
     static readonly string[] AccessLabels={"每次询问","工作区内修改","完全权限"};
-    bool Review(string action,string title="确认这次操作"){
+    bool FullMode=>opt.AssistantMode&&fullGrant;
+    bool Review(string action,string title="确认这次操作")=>
+        !exiting&&opt.AssistantMode&&(fullGrant||AskUser(action,title));
+    bool AskUser(string action,string title="确认这次操作"){
         if(exiting||preview)return false;
         if(!ChatSurface.IsVisible||ChatSurface.WindowState==WindowState.Minimized)return false;
-        return MessageBox.Show(ChatSurface,action,title,MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)==MessageBoxResult.Yes&&!exiting;
+        if(action.Length<420&&action.Count(c=>c=='\n')<12)
+            return MessageBox.Show(ChatSurface,action,title,MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)==MessageBoxResult.Yes&&!exiting;
+        // Keep the decision visible even when the inspected document has hundreds of lines.
+        var panel=new DockPanel{Margin=new Thickness(18)};
+        var dialog=new Window{Title=title,Owner=ChatSurface,ShowInTaskbar=false,Content=panel,FontFamily=FontFamily,
+            WindowStartupLocation=WindowStartupLocation.CenterOwner,Width=Math.Min(520,SystemParameters.WorkArea.Width*0.92),
+            Height=Math.Min(490,SystemParameters.WorkArea.Height*0.8),Background=Color(opt.LightTheme?"#FFF8FA":"#1B2035")};
+        var bar=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right,Margin=new Thickness(0,14,0,0)};
+        var no=new Button{Content="取消",IsCancel=true,MinWidth=84,Height=32};
+        var yes=new Button{Content="允许",MinWidth=84,Height=32,Margin=new Thickness(10,0,0,0)};
+        yes.Click+=(_,_)=>dialog.DialogResult=true;
+        bar.Children.Add(no);bar.Children.Add(yes);DockPanel.SetDock(bar,Dock.Bottom);panel.Children.Add(bar);
+        panel.Children.Add(new TextBox{Text=action,IsReadOnly=true,TextWrapping=TextWrapping.Wrap,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,
+            Background=Color(opt.LightTheme?"#FFFFFF":"#292F45"),Foreground=Color(opt.LightTheme?"#202536":"#FFFFFF"),Padding=new Thickness(12),BorderThickness=new Thickness(0),FontSize=14});
+        dialog.Loaded+=(_,_)=>no.Focus();
+        return dialog.ShowDialog()==true&&!exiting;
     }
     void OpenWork(){
         if(busy||exiting||Confirming||selecting||requestingDisplay||InManager)return;
@@ -32,7 +50,7 @@ internal partial class ChatWindow {
         if(requested==opt.AssistantMode)return;
         try{
             var next=requested?new WorkTasks(opt.Selected):null;
-            fullGrant=false;
+            ResetAgent();
             opt.AssistantMode=requested;tasks=next;
             RefreshModePage();SetStatus();opt.Save();
         }catch(Exception ex){MessageBox.Show(this,ex.Message,"切换模式");}
@@ -62,27 +80,35 @@ internal partial class ChatWindow {
         WorkButton.Content=opt.AssistantMode?"助手模式 ▾":"陪伴模式 ▾";
         WorkButton.ToolTip=opt.AssistantMode?"工作台 · "+AccessLabels[(int)Permission]:"切换模式 · 工作工具已暂停";
         WorkScope.Text=Permission switch{
-            WorkPermission.Workspace=>"内置工具可直接处理工作区文件。向 API 发送内容或交给 Harness 前会询问。",
-            WorkPermission.Full=>"仅本次生效。允许跨目录处理文件、发送资料和委托执行命令，请只处理可信内容。",
-            _=>"每次调用工具前显示操作和范围。委托按整项任务确认，子步骤由 Harness 管理。"
+            WorkPermission.Workspace=>"工作区内可直接读写。联网、命令、桌面和对外传输需确认。重启恢复每次询问。",
+            WorkPermission.Full=>"本次运行免确认。会直接执行已启用的命令、鼠键和扩展，允许跨目录读写、联网及分享工具结果。若已开启按需看屏，本地模型也可免确认读取当前屏幕。重启恢复每次询问。",
+            _=>"逐项展示准备使用的工具、操作和范围，允许后执行。"
         };
-        bool has=!string.IsNullOrWhiteSpace(opt.WorkFolder),linked=!string.IsNullOrWhiteSpace(opt.HarnessExe);
-        FolderPath.Text=has?opt.WorkFolder:"未选择。先选一个专用文件夹，再按需开启工具。";
+        WorkScope.SetResourceReference(TextBlock.ForegroundProperty,FullMode?"Accent":"Muted");
+        bool has=!string.IsNullOrWhiteSpace(opt.WorkFolder);
+        FolderPath.Text=has?opt.WorkFolder:"给出完整路径后，可单次授权模型调用读取工具。";
         AllowFiles.IsChecked=has&&opt.WorkFiles;
+        AllowCommands.IsChecked=commandGrant;
+        AllowWeb.IsChecked=opt.AllowWebTools;
+        UpdateDesktopPanel();
         ForgetFolder.Visibility=has?Visibility.Visible:Visibility.Collapsed;
-        HostPath.Text=linked?opt.HarnessExe+"\n仅「/委托」调用，使用 Harness 自己的账户和模型。":"已关闭。接入后可按指令联网、运行命令或修改资料。";
-        ForgetHost.Visibility=linked?Visibility.Visible:Visibility.Collapsed;
-        ChooseHost.Content=linked?"更换程序":"选择程序";
+        KnowledgePath.Text=string.IsNullOrEmpty(opt.KnowledgeFolder)?"选一个只读目录，可查文本、Office 和 PDF 资料。":opt.KnowledgeFolder;
+        ForgetKnowledge.Visibility=string.IsNullOrEmpty(opt.KnowledgeFolder)?Visibility.Collapsed:Visibility.Visible;
+        ExtensionsPath.Text=string.IsNullOrEmpty(opt.ExtensionFolder)?"未启用。选择可信的插件与 MCP 配置目录。":opt.ExtensionFolder;
+        ForgetExtensions.Visibility=string.IsNullOrEmpty(opt.ExtensionFolder)?Visibility.Collapsed:Visibility.Visible;
     }
     void SaveWorkOptions(){
         opt.Save();UpdateWorkMode();SetStatus();
     }
+    void PolicyWheel(object sender,MouseWheelEventArgs e){
+        if(WorkPolicy.IsDropDownOpen)return;
+        // Scrolling the sheet should never change the chosen access level.
+        e.Handled=true;
+        Sheet.ScrollToVerticalOffset(Sheet.VerticalOffset-e.Delta*0.65);
+    }
     void ChangePolicy(object s,SelectionChangedEventArgs e){
         if(!opt.AssistantMode||updatingPolicy||WorkPolicy.SelectedIndex<0||busy)return;
         var mode=(WorkPermission)WorkPolicy.SelectedIndex;
-        if(mode==WorkPermission.Full&&!Review("本次运行中，已启用的工具可以访问工作区外的文件、把资料发给配置的服务，Harness 可联网、运行命令和删除文件，不再逐项询问。\n\n只对可信任务开启。关闭应用、换角色或更换工具后恢复每次询问。确认开启吗？","开启完全权限")){
-            UpdateWorkMode();return;
-        }
         fullGrant=mode==WorkPermission.Full;opt.WorkspaceAccess=mode==WorkPermission.Workspace;
         SaveWorkOptions();
     }
@@ -92,34 +118,22 @@ internal partial class ChatWindow {
         try{
             var space=new Workspace(picker.FolderName,WorkPermission.Ask);
             if(!space.Root.Equals(opt.WorkFolder,StringComparison.OrdinalIgnoreCase)){
-                fullGrant=false;opt.WorkspaceAccess=false;opt.WorkFiles=false;opt.HarnessExe="";opt.WorkFolder=space.Root;
+                ResetAgent();opt.WorkFiles=false;opt.WorkFolder=space.Root;
             }
             SaveWorkOptions();return true;
         }catch(Exception ex){MessageBox.Show(this,ex.Message,"选择工作区");return false;}
     }
     void ChooseFolder(object s,RoutedEventArgs e)=>PickFolder();
     void ClearFolder(object s,RoutedEventArgs e){
-        opt.WorkFolder=opt.HarnessExe="";opt.WorkspaceAccess=opt.WorkFiles=fullGrant=false;SaveWorkOptions();
+        ResetAgent();opt.WorkFolder="";opt.WorkFiles=false;SaveWorkOptions();
     }
     bool EnsureFolder()=>!string.IsNullOrWhiteSpace(opt.WorkFolder)||PickFolder();
     void ToggleFiles(object s,RoutedEventArgs e){
         bool enable=AllowFiles.IsChecked==true;
-        opt.WorkFiles=enable&&EnsureFolder();fullGrant=false;SaveWorkOptions();
+        opt.WorkFiles=enable&&EnsureFolder();SaveWorkOptions();
     }
-    void ChooseHarness(object s,RoutedEventArgs e){
-        if(!EnsureFolder())return;
-        var picker=new OpenFileDialog{Title="选择已安装的可信 DeepSeek Harness 桌面程序",Filter="DeepSeek Harness|DeepSeek Harness.exe"};
-        if(picker.ShowDialog(this)!=true)return;
-        try{
-            HarnessBridge.Validate(picker.FileName);
-            if(!Review("只选择你信任的官方安装。\n\n"+picker.FileName+"\n工作目录\n"+opt.WorkFolder+
-                "\n\n发送 /委托 时，它可读取文件、运行命令、按自身设置联网或产生费用。关闭内置文件工具不会限制 Harness。接入吗？","连接 DeepSeek Harness"))return;
-            opt.HarnessExe=picker.FileName;fullGrant=false;SaveWorkOptions();
-        }catch(Exception ex){MessageBox.Show(this,ex.Message,"连接 Harness");}
-    }
-    void ClearHarness(object s,RoutedEventArgs e){opt.HarnessExe="";fullGrant=false;SaveWorkOptions();}
     void WorkExample(object s,RoutedEventArgs e){
-        if(Input.Text.Length!=0&&!Review("输入框有未发出的文字，替换为示例指令吗？"))return;
+        if(Input.Text.Length!=0&&!AskUser("输入框有未发出的文字，替换为示例指令吗？"))return;
         Dismiss(null,null);Input.Text=(string)((Button)s).Tag;Input.CaretIndex=Input.Text.Length;Input.Focus();
     }
     void TaskHint(string msg){WorkTip.Text=msg;WorkTip.Visibility=Visibility.Visible;}

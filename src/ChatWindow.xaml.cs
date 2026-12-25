@@ -92,6 +92,7 @@ internal partial class ChatWindow:Window {
         }
     }
     nint Hook(nint h,int msg,nint wp,nint lp,ref bool handled){
+        if(msg==0x0312&&wp==505){handled=true;sending?.Cancel();return 0;}
         if(msg==0x0312 && wp==504){handled=true;Dispatcher.BeginInvoke(()=>_=SelectPicture(false));}return 0;
     }
     void SetCard(){
@@ -100,16 +101,13 @@ internal partial class ChatWindow:Window {
         card=opt.Current.Edited??card;
         db=new Journal(vectors,opt.Selected);
         tasks=opt.AssistantMode?new WorkTasks(opt.Selected):null;
-        fullGrant=false;UpdateWorkMode();
+        ResetAgent();UpdateWorkMode();
         bool builtIn=opt.Selected=="Aemeath.json";
-        var avatar=Path.ChangeExtension(Card.Resolve(opt.Selected),".png");
-        if(builtIn||!File.Exists(avatar))avatar=Paths.R(File.Exists(Paths.R(@"assets\Aemeath.png"))?@"assets\Aemeath.png":@"characters\Default.png");
-        try{head=ImageFor(avatar);}catch{head=File.Exists(Paths.R(@"assets\Aemeath.png"))?ImageFor(Paths.R(@"assets\Aemeath.png")):Icon;}
-        SmallFace.ImageSource=head;
+        var original=OriginalFace(opt.Selected);LoadFaces(original);
         Title=card.Name+" · 星间来信";TitleName.Text=card.Name;
         SubName.Text=builtIn?"A E M E A T H   /   飞行雪绒":"星 间 来 信   /   角色对话";
         builtIn=builtIn&&File.Exists(Paths.R(@"assets\portrait.png"));
-        Cover.Source=builtIn?ImageFor(Paths.R(@"assets\portrait.png"),1110):head;
+        Cover.Source=builtIn?ImageFor(Paths.R(@"assets\portrait.png"),1110):original;
         Cover.Width=builtIn?610:205;Cover.Height=builtIn?605:205;
         Canvas.SetTop(Cover,builtIn?-57:0);Canvas.SetLeft(Cover,builtIn?-145:63);
         Hint.Text="想对"+card.Name+"说点什么…";
@@ -131,7 +129,7 @@ internal partial class ChatWindow:Window {
             !engine.Loaded?(lazy?"待机 · "+engine.Device:busy||started?"启动 "+engine.Device+"…":"准备中"):
             reading!=null?(voiceState.StartsWith("正在朗读")?"正在朗读":"正在准备语音…"):
             busy?"正在回复…":HasScreenGrant?"在线 · 按需看屏":"在线 · 本地 "+engine.Device;
-        if(fullGrant)state="完全权限 · "+state;
+        if(FullMode)state="完全权限 · "+state;
         State.Text=state;Dot.Fill=Color(readingScreen||watchUntil>DateTime.Now?"#F3658F":engine.Loaded?(opt.LightTheme?"#1FA68A":"#46E3BC"):"#F3AD5A");
         orb?.SetMode(busy,engine.Loaded,unread,watchUntil>DateTime.Now,started);
         if(UsingApi&&orb!=null)orb.ShortState.Text=busy?"API 回复中":"API";
@@ -140,7 +138,7 @@ internal partial class ChatWindow:Window {
         UpdateToolAppearance();
         RefreshThinking();RefreshSpeech();
         MicVisual(micHint);
-        if(fullGrant&&orb!=null)orb.ShortState.Text="完全权限";
+        if(FullMode&&orb!=null)orb.ShortState.Text="完全权限";
         if(tray!=null)tray.Text=(unread?"有新消息 · ":"")+Paths.Clip(card.Name,18)+" · "+state;
     }
     void ShowNotice(string s){Notice.Text=s;NoticePanel.Visibility=Visibility.Visible;orb?.NoticeLine(s);}
@@ -201,7 +199,7 @@ internal partial class ChatWindow:Window {
         if(exiting)return;
         CancelProbe();
         CancelMicrophone();
-        exiting=true;clock.Stop();saveSkin.Stop();life.Cancel();sending?.Cancel();picture=null;
+        exiting=true;clock.Stop();saveSkin.Stop();life.Cancel();sending?.Cancel();picture=null;ResetAgent();
         if(hot)UnregisterHotKey(hwnd,504);
         try{SavePos();opt.Save();}catch{}
         if(tray!=null){tray.Visible=false;tray.Dispose();tray=null;}
