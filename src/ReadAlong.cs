@@ -1,10 +1,9 @@
-using System.Globalization;
 using System.Threading.Channels;
 namespace Aemeath;
 
 internal sealed record SpokenPart(string Before,string Text){
     internal string Full=>Before+Text;
-    internal bool HasWords=>Regex.IsMatch(Regex.Replace(Text,@"https?://\S+",""),@"[0-9a-zA-Z\u3400-\u9fff]");
+    internal bool HasWords=>Regex.IsMatch(Regex.Replace(Text,@"https?://\S+",""),@"[0-9０-９a-zA-Z\u3400-\u9fff]");
 }
 
 // The model reports a growing, filtered answer. Only send stable prefixes to the
@@ -50,18 +49,19 @@ internal sealed class ReadAlong(Action<string> paint){
             if(char.IsWhiteSpace(c)||"。！？；，".Contains(c))inUrl=false;
             bool stop="。！？!?；;\n".Contains(c);
             if(c=='.'&&i+1<s.Length&&(char.IsWhiteSpace(s[i+1])||s[i+1]=='”'))stop=true;
-            bool comma="，、：".Contains(c)||(c==','&&i+1<s.Length&&!char.IsDigit(s[i+1]));
+            bool comma="、：".Contains(c)||((c=='，'||c==',')&&!SpeechNumbers.GroupSeparator(s,i,final));
             // Join short interjections to the next phrase to keep the voice natural.
             if(!inUrl&&((stop&&words>=4)||(comma&&words>=soft))){
                 int j=i+1;
                 while(j<s.Length&&"。？！!?…’”」』》）)]\n".Contains(s[j]))j++;
                 return j;
             }
-            if(i-start>=54&&char.IsWhiteSpace(c))return i+1;
+            if(i-start>=54&&char.IsWhiteSpace(c)&&!char.IsDigit(s[i-1]))return i+1;
             if(i-start>=85&&!inUrl){
                 int j=i;
                 if(char.IsLowSurrogate(s[j]))j--;
-                if(char.IsLetterOrDigit(s[j])&&!char.IsSurrogate(s[j]))return j;
+                // Wait until a number and its money unit have both arrived.
+                if(char.IsLetter(s[j])&&!"万亿元角分".Contains(s[j])&&!char.IsSurrogate(s[j]))return j;
             }
         }
         return final?s.Length:start;
@@ -73,7 +73,7 @@ internal sealed class ReadAlong(Action<string> paint){
 internal sealed class CaptionTiming {
     readonly List<(int sample,int end)> points=new();
     int next;
-    internal CaptionTiming(string text,short[] samples,int hz){
+    internal CaptionTiming(string text,SpeechText spoken,short[] samples,int hz){
         int stride=Math.Max(1,hz/100);
         double[] envelope=new double[(samples.Length+stride-1)/stride];
         double peak=0;
@@ -90,19 +90,14 @@ internal sealed class CaptionTiming {
             total+=peak==0?1:Math.Clamp((envelope[k]/peak-.012)*22,0,1);
             envelope[k]=total;
         }
-        var units=new List<(int start,double weight)>();
-        double weight=0;
-        foreach(int i in StringInfo.ParseCombiningCharacters(text)){
-            char c=text[i];
-            if(!char.IsLetterOrDigit(c))continue;
-            units.Add((i,weight));
-            weight+=char.IsAsciiLetter(c)?.42:1;
-        }
+        var units=spoken.Units;
+        double weight=units.Sum(u=>u.Weight),elapsed=0;
         int frame=0;
         for(int i=0;i<units.Count;i++){
-            double target=total*units[i].weight/weight;
+            double target=total*elapsed/weight;
+            elapsed+=units[i].Weight;
             while(frame+1<envelope.Length&&envelope[frame]<=target)frame++;
-            int end=i+1<units.Count?units[i+1].start:text.Length;
+            int end=i+1<units.Count?units[i+1].Start:text.Length;
             points.Add((frame*stride,end));
         }
     }

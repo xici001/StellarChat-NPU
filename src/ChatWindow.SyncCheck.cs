@@ -23,7 +23,8 @@ internal partial class ChatWindow {
             var p=opt.Current;p.Speak=true;
             p.Voice=Speech.HasPack?Speech.PackId:system?.Id??throw new Exception("No test voice installed");
             p.SpeechDevice="NPU";
-            const string first="今天也辛苦啦。",second="要不要和我一起去看星星？";
+            CheckNumberSpeech(Check);
+            const string first="本周共计 12,345.60 元。",second="比上周少了 1,020 元。";
             string full=first+second;
             var test=new ReadAlong(_=>{});
             Check(test.Feed("第3.14段",false)&&!test.Parts.TryRead(out _),"decimal retained");
@@ -47,6 +48,10 @@ internal partial class ChatWindow {
             Check(mirror.Text==row.Text&&row.Text.Length<full.Length,"live orb mirrors partial text");
             await run;
             Check(row.Text==full&&shown.Count>=5&&shown.All(s=>full.StartsWith(s,StringComparison.Ordinal)),"prefix progression and final exact answer");
+            foreach(string amount in new[]{"12,345.60 元","1,020 元"}){
+                int at=full.IndexOf(amount,StringComparison.Ordinal);
+                Check(at>=0&&shown.All(s=>s.Length<=at||s.Length>=at+amount.Length),"no partial amount during playback");
+            }
             var done=marks.First(m=>m.step=="done");
             Check(marks.Count(m=>m.step=="play")==2&&marks.First(m=>m.step=="synthesize"&&m.offset!=0).ms<done.ms,"synthesized ahead during playback");
             Check(marks.Last(m=>m.step=="play").ms>=done.ms,"sequential output");

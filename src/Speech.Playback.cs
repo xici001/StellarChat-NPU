@@ -36,17 +36,20 @@ internal sealed partial class Speech {
                     continue;
                 }
                 if(playing.IsCompleted)status("正在准备语音…");
+                bool chinese=p.Voice==PackId||p.Voice.Contains("zh-",StringComparison.OrdinalIgnoreCase)
+                    ||p.Voice.Contains("zh_",StringComparison.OrdinalIgnoreCase);
+                SpeechText spoken=SpeechNumbers.Prepare(part.Text,chinese);
                 Clip clip;
                 synthesizing=own;
                 Observe?.Invoke("synthesize",part.Before.Length);
                 try{
-                    clip=p.Voice==PackId?Decode(await Synthesize(part.Text,p,ct)):await WindowsClip(part.Text,p,ct);
+                    clip=p.Voice==PackId?Decode(await Synthesize(spoken.Voice,p,ct)):await WindowsClip(spoken.Voice,p,ct);
                 }finally{if(synthesizing==own)synthesizing=null;}
                 ct.ThrowIfCancellationRequested();
                 await playing;
                 ct.ThrowIfCancellationRequested();
                 status("正在朗读 · "+(p.Voice==PackId?ActiveDevice:"CPU"));
-                playing=PlayClip(clip,part,line,ct);
+                playing=PlayClip(clip,part,spoken,line,ct);
             }
             await playing;
         }catch(Exception) when(ct.IsCancellationRequested){}
@@ -100,10 +103,10 @@ internal sealed partial class Speech {
         }
     }
 
-    async Task PlayClip(Clip clip,SpokenPart part,ReadAlong line,CancellationToken ct){
+    async Task PlayClip(Clip clip,SpokenPart part,SpeechText spoken,ReadAlong line,CancellationToken ct){
         short[] samples=new short[clip.Pcm.Length/2];
         Buffer.BlockCopy(clip.Pcm,0,samples,0,clip.Pcm.Length);
-        var timing=new CaptionTiming(part.Text,samples,clip.Rate);
+        var timing=new CaptionTiming(part.Text,spoken,samples,clip.Rate);
         if(TestingSilent)Array.Clear(clip.Pcm);
         using var source=new RawSourceWaveStream(new MemoryStream(clip.Pcm,false),new WaveFormat(clip.Rate,16,1));
         using var device=new WaveOutEvent{DesiredLatency=90,NumberOfBuffers=3};
