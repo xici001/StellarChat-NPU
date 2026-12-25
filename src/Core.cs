@@ -48,6 +48,7 @@ internal sealed class Options {
     public string ModelSize {get;set;}="4B";
     public string Backend {get;set;}="NPU";
     public bool Preload {get;set;}
+    public int InputMode {get;set;}=1;
     public Dictionary<string,Profile> Profiles {get;set;}=new();
     internal Profile Current=>For(Selected);
     public Profile For(string file){

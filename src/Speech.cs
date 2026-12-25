@@ -1,4 +1,4 @@
-using System.Media;
+using NAudio.Wave;
 using System.Windows.Threading;
 
 namespace Aemeath;
@@ -8,7 +8,7 @@ internal sealed record VoiceChoice(string Id,string Label){
 
 // All process ownership and playback decisions run on the WPF dispatcher. The
 // dedicated child receives UTF-8 JSON over pipes and never writes a chat WAV file.
-internal sealed class Speech:IDisposable {
+internal sealed partial class Speech:IDisposable {
     internal const string PackId="local:aimisi-v2";
     readonly Engine npu=new(speech:true);
     bool fallback;
@@ -33,7 +33,8 @@ internal sealed class Speech:IDisposable {
     readonly DispatcherTimer idle=new(){Interval=TimeSpan.FromSeconds(90)};
     Process worker;
     dynamic windows;
-    SoundPlayer player;
+    WaveOutEvent player;
+    CancellationTokenSource synthesizing;
     CancellationTokenSource active;
     internal bool Playing=>active!=null;
     internal bool Loaded=>worker is {HasExited:false}||npu.Loaded;
@@ -64,6 +65,7 @@ internal sealed class Speech:IDisposable {
             StandardInputEncoding=new UTF8Encoding(false),StandardOutputEncoding=Encoding.UTF8,StandardErrorEncoding=Encoding.UTF8
         };
         foreach(string arg in new[]{"-I","-B","-X","utf8",Paths.R(@"voices\worker.py")})si.ArgumentList.Add(arg);
+        si.ArgumentList.Add("--warm");
         if(device=="GPU")si.ArgumentList.Add("--gpu");
         string tmp=Paths.D(@"logs\voice-tmp");Directory.CreateDirectory(tmp);
         si.Environment["TEMP"]=si.Environment["TMP"]=tmp;
@@ -80,11 +82,13 @@ internal sealed class Speech:IDisposable {
         worker.Dispose();worker=null;
     }
     internal void Stop(bool unload=true){
-        active?.Cancel();
-        if(player!=null)player.Stop();
-        if(windows!=null)try{windows.Speak("",3);}catch(COMException){}
-        if(unload||active!=null&&player==null)Unload();
-        active=null;
+        var own=active;active=null;
+        bool pending=own!=null&&synthesizing==own;
+        try{player?.Stop();}catch(Exception){}
+        own?.Cancel();
+        // An unfinished pipe read must never become the next turn's reply.
+        if(unload||pending)Unload();
+        else if(Loaded){idle.Stop();idle.Start();}
     }
     internal async Task<byte[]> Synthesize(string text,Profile p,CancellationToken ct){
         idle.Stop();
@@ -117,46 +121,6 @@ internal sealed class Speech:IDisposable {
         var bytes=data.GetBytesFromBase64();
         if(bytes.Length<44 || bytes.Length>32_000_000 || !bytes.AsSpan(0,4).SequenceEqual("RIFF"u8))throw new InvalidDataException();
         return bytes;
-    }
-    internal async Task Play(string message,Profile p,Action<string> status){
-        Stop(false);
-        using var own=new CancellationTokenSource();
-        active=own;var ct=own.Token;
-        try{
-            if(p.Voice==PackId){
-                status(Loaded?"正在合成语音…":"正在加载音色…");
-                foreach(var segment in Regex.Matches(message,@"(?s).{1,105}(?:[。？！\n]|$)|.{1,105}").Select(x=>x.Value)){
-                    ct.ThrowIfCancellationRequested();
-                    if(!Regex.IsMatch(segment,@"[0-9a-zA-Z\u3400-\u9fff]"))continue;
-                    var bytes=await Synthesize(segment,p,ct);
-                    ct.ThrowIfCancellationRequested();
-                    using var memory=new MemoryStream(bytes);
-                    using var sound=new SoundPlayer(memory);
-                    player=sound;status("正在朗读 · "+ActiveDevice);
-                    try{await Task.Run(()=>{ct.ThrowIfCancellationRequested();sound.PlaySync();},ct);}
-                    finally{if(player==sound)player=null;}
-                }
-            }else{
-                if(!Choices().Any(v=>v.Id==p.Voice))throw new InvalidOperationException("请在设置中选择已安装的音色。");
-                dynamic voices=windows.GetVoices();
-                for(int i=0;i<voices.Count;i++){
-                    dynamic item=voices.Item(i);
-                    if((string)item.Id!=p.Voice)continue;
-                    windows.Voice=item;
-                    windows.Volume=Math.Clamp(p.Volume,0,100);
-                    windows.Rate=Math.Clamp((int)Math.Round((p.Speed-1)*10),-3,3);
-                    status("正在朗读");
-                    windows.Speak(message,19); // async, purge, literal text (no XML)
-                    while(!(bool)windows.WaitUntilDone(0))await Task.Delay(80,ct);
-                    return;
-                }
-                throw new InvalidOperationException("找不到所选音色。");
-            }
-        }catch(Exception) when(ct.IsCancellationRequested){}
-        catch{if(worker!=null)Unload();throw;}
-        finally{
-            if(active==own){active=null;if(Loaded)idle.Start();status("");}
-        }
     }
     public void Dispose(){Stop();npu.Dispose();if(windows!=null){Marshal.FinalReleaseComObject(windows);windows=null;}}
 }

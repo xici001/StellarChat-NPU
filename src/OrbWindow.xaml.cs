@@ -45,6 +45,7 @@ internal partial class OrbWindow:Window {
             Ball.ReleaseMouseCapture();e.Handled=true;if(!moving)SetExpanded(!Expanded,true);
         };
         PreviewKeyDown+=(_,e)=>{
+            if(e.Key==Key.Escape&&host.CancelMicrophone()){e.Handled=true;return;}
             if(e.Key==Key.Escape||(e.Key==Key.M&&Keyboard.Modifiers==ModifierKeys.Control)){
                 e.Handled=true;SetExpanded(!Expanded,true);
             }else if(e.Key==Key.T&&Keyboard.Modifiers==ModifierKeys.Control){
@@ -79,6 +80,7 @@ internal partial class OrbWindow:Window {
         Top=preview?-16000:Math.Clamp(y,wa.Top,Math.Max(wa.Top,wa.Bottom-Height));
     }
     internal void SetExpanded(bool open,bool focus=false){
+        if(!open){host.CancelMicrophone();host.FoldReading();}
         Place(AvatarX,AvatarY,open);
         if(open){
             Tail(true);
@@ -110,6 +112,7 @@ internal partial class OrbWindow:Window {
     void FoldClick(object sender,RoutedEventArgs e)=>SetExpanded(false);
     void OpenClick(object sender,RoutedEventArgs e)=>host.RestoreWindow();
     void VoiceClick(object sender,RoutedEventArgs e)=>host.VoiceClick(sender,e);
+    void MicrophoneClick(object sender,RoutedEventArgs e)=>host.MicrophoneClick(sender,e);
     void LookClick(object sender,RoutedEventArgs e)=>host.ToggleScreenAccess();
     void ThinkChanged(object sender,RoutedEventArgs e)=>host.ThinkChanged(sender,e);
     internal void RenderScreenStatus(bool allowed,bool reading,string hint){

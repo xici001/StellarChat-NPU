@@ -6,6 +6,34 @@ internal partial class ChatWindow {
     Card originalRole;
     bool previewing;
     string voiceState="";
+    ReadAlong reading;
+    bool CanRead=>!exiting&&(!preview||speech.TestingSilent)&&opt.Current.Speak&&
+        ((IsVisible&&WindowState!=WindowState.Minimized)||orb is {IsVisible:true,Expanded:true});
+    void ReleaseReading(){
+        var previous=reading;reading=null;
+        if(!exiting)previous?.Reveal();
+    }
+    internal void FoldReading(){
+        if(reading!=null)StopSpeech(false);
+    }
+    async Task ReadReplyAloud(ReadAlong line,Profile profile){
+        bool failed=false;
+        try{
+            await speech.Read(line,profile,state=>{
+                if(!exiting&&line==reading){voiceState=state;SetStatus();}
+            });
+        }catch(Exception ex){
+            failed=true;
+            readFailed=true;
+            Paths.Log("同步语音未完成 · "+ex.GetType().Name);
+            if(preview)Paths.Log(ex.ToString());
+        }finally{
+            if(line==reading&&!exiting){
+                ReleaseReading();voiceState="";SetStatus();
+                if(failed)ShowNotice("语音暂时不可用，已切回文字。请检查音色和输出设备。");
+            }
+        }
+    }
     string TargetDevice=>(ChatDevice.SelectedItem as string)??engine.Device;
     static readonly string[] VoiceDevices={"NPU","CPU","GPU"};
     void LoadOptions(){
@@ -91,13 +119,16 @@ internal partial class ChatWindow {
         void Paint(Button b){
             b.Content=enabled?"\uE767":"\uE74F";
             b.SetResourceReference(Button.ForegroundProperty,enabled?"Accent":"Ink");
-            b.ToolTip=enabled?((voiceState.Length==0?"语音回复已开启":voiceState)+" · 点击关闭"):"开启语音回复";
+            b.ToolTip=enabled?((voiceState.Length==0?"同步朗读已开启":voiceState)+" · 点击关闭并显示全文"):"开启语音回复，文字随声音显示";
         }
         Paint(SpeakButton);if(orb!=null)Paint(orb.SpeakButton);
         if(PreviewVoice!=null)PreviewVoice.Content=previewing?"停止":"试听";
     }
     void StopSpeech(bool unload=true){
+        bool wasReading=reading!=null;
+        ReleaseReading();
         speech.Stop(unload);previewing=false;voiceState="";RefreshSpeech();
+        if(wasReading&&!exiting)SetStatus();
     }
     internal void VoiceClick(object sender,RoutedEventArgs e){
         var p=opt.Current;
@@ -106,7 +137,7 @@ internal partial class ChatWindow {
             RestoreWindow();SettingsClick(null,null);VoiceNote.Text="请选择音色并勾选自动朗读，再保存设置。";return;
         }
         p.Speak=!p.Speak;
-        if(!p.Speak)StopSpeech();
+        if(!p.Speak){CancelMicrophone();StopSpeech();}
         SaveStyle();RefreshSpeech();
     }
     void PreviewVoiceClick(object sender,RoutedEventArgs e){

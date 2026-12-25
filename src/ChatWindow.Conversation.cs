@@ -14,6 +14,7 @@ internal partial class ChatWindow {
     DateTime separator;
     void ToBottom()=>Dispatcher.BeginInvoke(DispatcherPriority.Loaded,()=>Scroll.ScrollToEnd());
     void Reload(){
+        FoldReading();
         History.Children.Clear();orb?.ClearTranscript();oldButton=null;separator=default;
         var recent=db.Recent();
         earliest=recent.FirstOrDefault()?.Id??0;
@@ -98,6 +99,7 @@ internal partial class ChatWindow {
         br.Child=col;row.Children.Add(br);row.Tag=(me,t);History.Children.Add(row);orb?.AppendLine(me,t);return t;
     }
     void InputChanged(object s,TextChangedEventArgs e){
+        if(Input.Text.Length>0)CancelMicrophone();
         if(Hint!=null)Hint.Visibility=string.IsNullOrEmpty(Input.Text)?Visibility.Visible:Visibility.Collapsed;
         last=DateTime.Now;
     }
@@ -109,7 +111,8 @@ internal partial class ChatWindow {
         Eye.IsEnabled=MemBtn.IsEnabled=SettingsBtn.IsEnabled=!b;SetStatus();
     }
     async void SendClick(object s,RoutedEventArgs e){
-        if(busy){sending?.Cancel();return;}
+        CancelMicrophone();
+        if(busy){sending?.Cancel();FoldReading();return;}
         string msg=Input.Text.Trim();
         if(ScreenTool.Revokes(msg)){
             StopWatch();DisableScreenTool();DetachClick(null,null);Input.Clear();
@@ -128,7 +131,10 @@ internal partial class ChatWindow {
     }
     async Task Talk(string msg,byte[] shot,bool auto){
         if(busy||exiting)return;
+        if(!micReply)CancelMicrophone();
         if(!auto)StopSpeech(false);
+        bool sync=!auto&&CanRead;
+        if(sync)speech.Prime(opt.Current);
         if(History.Children.Count>175)Reload();
         ClearNotice(null,null);
         sending=CancellationTokenSource.CreateLinkedTokenSource(life.Token);
@@ -157,26 +163,39 @@ internal partial class ChatWindow {
             targetBlock.SetResourceReference(TextBlock.ForegroundProperty,"Ink");
             var benchmark=Stopwatch.StartNew();
             bool precise=shot!=null?Regex.IsMatch(msg,"多少|文字|读|数字|识别|什么字|几点|教室"):Regex.IsMatch(msg,"还记得|记住|记一下|叫什么|跟你说过");
-            string ans=await Reply(messages,part=>{
+            void Render(string text){
+                if(exiting)return;
                 bool follow=Scroll.ScrollableHeight-Scroll.VerticalOffset<68;
-                targetBlock.Text=Clean(part);orb?.Tail(false);
+                targetBlock.Text=text;orb?.Tail(false);
                 if(follow&&benchmark.ElapsedMilliseconds>50){ToBottom();benchmark.Restart();}
-            },ct,shot!=null,auto?110:opt.Style=="简短"?140:330,precise,!auto&&opt.Thinking,targetBlock);
+            }
+            ReadAlong line=null;
+            void UpdateReply(string text,bool final){
+                if(text.Length==0||exiting)return;
+                if(sync&&CanRead&&line==null){
+                    line=reading=new ReadAlong(Render);
+                    Render("正在准备语音…");
+                    _=ReadReplyAloud(line,opt.Current);
+                }
+                if(line!=null&&line==reading){
+                    if(CanRead&&line.Feed(text,final))return;
+                    FoldReading();
+                }
+                Render(text);
+            }
+            string ans=await Reply(messages,part=>UpdateReply(Clean(part),false),ct,shot!=null,
+                auto?110:opt.Style=="简短"?140:330,precise,!auto&&opt.Thinking,targetBlock);
             ct.ThrowIfCancellationRequested();
             ans=Clean(ans);
             if(ans=="")throw new InvalidOperationException("本轮没有生成文字。");
-            targetBlock.Text=ans;orb?.Tail(false);
+            UpdateReply(ans,true);
             if(!exiting){
                 long id=await Task.Run(()=>db.Commit(auto?"":msg,ans,shot!=null,opt.Remember,mood));
                 lastTurnUsedTool=toolTurn;
                 targetBlock.Tag=id;if(userBlock!=null)userBlock.Tag=id;
                 if(auto){opt.LastHello=DateTime.Now;opt.Save();}
                 if(!auto&&opt.Remember&&Regex.IsMatch(msg,"记住|记一下|记好|别忘"))MemBtn.ToolTip="可以在这里确认或修正记忆";
-                if(!exiting){
-                    Notify();
-                    if(!preview&&!auto&&opt.Current.Speak&&((IsVisible&&WindowState!=WindowState.Minimized)||orb is {IsVisible:true,Expanded:true}))
-                        _=SpeakReply(ans,opt.Current);
-                }
+                if(!exiting)Notify();
             }
         }catch(LookUnavailable ex){
             if(!exiting){Reload();if(Input.Text.Length==0)Input.Text=msg;ShowNotice(ex.Message);}
@@ -204,6 +223,7 @@ internal partial class ChatWindow {
         Hint.Text="想对"+card.Name+"说点什么…";
     }
     async Task SelectPicture(bool watch){
+        CancelMicrophone();
         if(busy||exiting||selecting||Confirming||InManager||requestingDisplay)return;
         selecting=true;Overlay.Visibility=Visibility.Collapsed;Main.IsEnabled=true;
         try{
@@ -239,9 +259,9 @@ internal partial class ChatWindow {
             await SelectPicture(true);
     }
     async Task Tick(){
-        if(exiting)return;var now=DateTime.Now;
+        if(exiting||microphone!=null)return;var now=DateTime.Now;
         if(watchUntil!=DateTime.MinValue&&now>=watchUntil)StopWatch();
-        if(busy||selecting||Confirming||InManager||requestingDisplay||Overlay.IsVisible||picture!=null||Input.Text.Length>0||!engine.Loaded)return;
+        if(busy||speech.Playing||selecting||Confirming||InManager||requestingDisplay||Overlay.IsVisible||picture!=null||Input.Text.Length>0||!engine.Loaded)return;
         if(watchUntil>now&&now>=nextWatch){
             nextWatch=now.AddMinutes(8);
             if(Grab.GetForegroundWindow()!=target||!Grab.Owns(target,region))return;

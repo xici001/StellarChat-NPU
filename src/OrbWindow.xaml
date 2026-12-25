@@ -52,6 +52,7 @@
         <Button DockPanel.Dock="Right" Name="Submit" Padding="9,5" Content="发送" Click="SubmitClick" Background="{DynamicResource OrbAction}"
                 Foreground="{DynamicResource OwnInk}" FontSize="12" FontWeight="DemiBold" ToolTip="Enter 发送，Shift + Enter 换行" Effect="{DynamicResource TextHalo}"/>
         <Button DockPanel.Dock="Right" x:Name="SpeakButton" Padding="2" Width="26" Margin="0,0,3,0" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" Click="VoiceClick" AutomationProperties.Name="语音回复" Effect="{DynamicResource TextHalo}"/>
+        <Button DockPanel.Dock="Right" x:Name="MicrophoneButton" Padding="2" Width="26" Margin="0,0,2,0" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" Click="MicrophoneClick" AutomationProperties.Name="麦克风输入" Effect="{DynamicResource TextHalo}"/>
         <Grid Margin="0,0,5,0" Effect="{DynamicResource TextHalo}">
          <TextBlock Name="Prompt" Text="说点什么…" IsHitTestVisible="False" FontSize="12.5" Foreground="{DynamicResource Hint}" VerticalAlignment="Center"/>
          <TextBox Name="Draft" Background="Transparent" Padding="0,3" MinHeight="25" MaxHeight="44" VerticalContentAlignment="Center"

@@ -8,6 +8,7 @@ using System.Windows.Threading;
 namespace Aemeath;
 internal partial class ChatWindow {
     void Panel(bool settings){
+        CancelMicrophone();
         if(InManager)LeaveManager();
         Main.IsEnabled=false;
         Settings.Visibility=Apply.Visibility=settings?Visibility.Visible:Visibility.Collapsed;
@@ -35,6 +36,12 @@ internal partial class ChatWindow {
     }
     void SettingsClick(object s,RoutedEventArgs e){
         if(busy||Confirming||InManager)return;
+        CancelMicrophone();
+        InputMode.ItemsSource=new[]{"仅转写 · 确认后发送","单句对话 · 停顿后自动发送","连续对话 · 朗读完继续听"};
+        InputMode.SelectedIndex=Math.Clamp(opt.InputMode,0,2);
+        InputNote.Text=Microphone.Installed?
+            "点麦克风开始。停顿约 1.2 秒结束一句，点方块或按 Esc 取消。开启朗读后可听到回复。连续对话建议戴耳机。":
+            "可选功能。请先运行 Install-Microphone.cmd 安装本地中文识别。安装后点麦克风才会录音。";
         LoadOptions();
         ListCards(opt.Selected);
         Nick.Text=opt.CallMe;Preferences.Text=opt.Custom;ReplyStyle.SelectedItem=opt.Style;
@@ -64,6 +71,7 @@ internal partial class ChatWindow {
         bool switchModel=size!=engine.Size||engine.Device!=device;
         StopSpeech(switchModel||!next.Speak||next.Voice!=opt.Current.Voice||next.SpeechDevice!=opt.Current.SpeechDevice||old!=key);
         opt.Preload=Preload.IsChecked==true;
+        opt.InputMode=Math.Clamp(InputMode.SelectedIndex,0,2);
         opt.Selected=key;opt.Profiles[key]=next;
         opt.Style=ReplyStyle.SelectedItem as string??"自然";
         opt.CallMe=Nick.Text.Trim();opt.Custom=Preferences.Text.Trim();

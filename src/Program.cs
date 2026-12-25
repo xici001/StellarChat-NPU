@@ -9,12 +9,13 @@ internal static class Program {
         bool checkScreen=args.Contains("--screen-test");
         bool checkThinking=args.Contains("--thinking-test");
         bool checkOptions=args.Contains("--options-test");
-        bool checkUi=args.Contains("--ui-test")||checkGlass||checkScreen||checkThinking||checkOptions;
+        bool checkSync=args.Contains("--sync-test");
+        bool checkUi=args.Contains("--ui-test")||checkGlass||checkScreen||checkThinking||checkOptions||checkSync;
         bool test=args.Contains("--test")||args.Contains("--snapshot")||checkUi;
         if(test){
             int assets=Array.IndexOf(args,"--assets");
             if(assets>=0&&assets+1<args.Length)Paths.Root=Path.GetFullPath(args[assets+1]);
-            Paths.Data=Path.Combine(Environment.CurrentDirectory,checkOptions?"options-check":checkThinking?"thinking-check":checkScreen?"screen-check":checkGlass?"glass-check":checkUi?"ui-check":"diagnostics");
+            Paths.Data=Path.Combine(Environment.CurrentDirectory,checkSync?"sync-check":checkOptions?"options-check":checkThinking?"thinking-check":checkScreen?"screen-check":checkGlass?"glass-check":checkUi?"ui-check":"diagnostics");
         }
         try{
             Paths.Init();
@@ -42,7 +43,7 @@ internal static class Program {
             app.MainWindow=main;
             var wait=ThreadPool.RegisterWaitForSingleObject(ev,(_,_)=>app.Dispatcher.BeginInvoke(main.RestoreWindow),null,-1,false);
             if(checkUi){
-                app.Dispatcher.BeginInvoke(async ()=>{if(checkOptions)await main.VerifyOptions();else if(checkThinking)await main.VerifyThinking();else if(checkScreen)await main.VerifyScreenTool();else if(checkGlass)await main.VerifyGlass();else await main.VerifyClient();});
+                app.Dispatcher.BeginInvoke(async ()=>{if(checkSync)await main.VerifySync();else if(checkOptions)await main.VerifyOptions();else if(checkThinking)await main.VerifyThinking();else if(checkScreen)await main.VerifyScreenTool();else if(checkGlass)await main.VerifyGlass();else await main.VerifyClient();});
                 return app.Run();
             }
             if(test){main.Preview();return 0;}

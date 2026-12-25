@@ -85,6 +85,10 @@ def synthesize(engine, text, volume, speed):
 
 def main():
     engine = None
+    if "--warm" in sys.argv:
+        # Begin loading while the chat model is producing the first clause.
+        with contextlib.redirect_stdout(io.StringIO()):
+            engine = load_engine("GPU" if "--gpu" in sys.argv else "CPU")
     for line in sys.stdin.buffer:
         try:
             request = json.loads(line)

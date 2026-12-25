@@ -78,10 +78,12 @@ internal partial class ChatWindow:Window {
                 e.Handled=true;SwitchGlass();return;
             }
             if(e.Key!=Key.Escape)return;
+            if(CancelMicrophone()){e.Handled=true;return;}
             if(Confirming)CancelDeletion(null,null);else if(Overlay.IsVisible)Dismiss(null,null);else if(GlassBar.IsVisible)ToggleGlass(null,null);else if(picture!=null)DetachClick(null,null);
             else if(busy)sending?.Cancel();else ToTray();e.Handled=true;
         };
         Closing+=(_,e)=>{if(!exiting){e.Cancel=true;ToTray();}};
+        StateChanged+=(_,_)=>{if(WindowState==WindowState.Minimized&&orb==null){CancelMicrophone();FoldReading();}};
         Activated+=(_,_)=>{unread=false;SetStatus();};
         if(!test){
             CreateTray();
@@ -124,12 +126,15 @@ internal partial class ChatWindow:Window {
         bool lazy=!opt.Preload&&!engine.Loaded&&!busy;
         string state=ThinkingNow?"正在思考…":readingScreen?"正在看屏幕…":watchUntil>DateTime.Now?"看屏中 · 点此停止":
             !engine.Loaded?(lazy?"待机 · "+engine.Device:busy||started?"启动 "+engine.Device+"…":"准备中"):
+            reading!=null?(voiceState.StartsWith("正在朗读")?"正在朗读":"正在准备语音…"):
             busy?"正在回复…":HasScreenGrant?"在线 · 按需看屏":"在线 · 本地 "+engine.Device;
         State.Text=state;Dot.Fill=Color(readingScreen||watchUntil>DateTime.Now?"#F3658F":engine.Loaded?(opt.LightTheme?"#1FA68A":"#46E3BC"):"#F3AD5A");
         orb?.SetMode(busy,engine.Loaded,unread,watchUntil>DateTime.Now,started);
         if(lazy&&orb!=null)orb.ShortState.Text="待机";
+        if(reading!=null&&orb!=null&&!readingScreen&&!ThinkingNow)orb.ShortState.Text=voiceState.StartsWith("正在朗读")?"朗读中":"合成中";
         UpdateToolAppearance();
         RefreshThinking();RefreshSpeech();
+        MicVisual(micHint);
         if(tray!=null)tray.Text=(unread?"有新消息 · ":"")+Paths.Clip(card.Name,18)+" · "+state;
     }
     void ShowNotice(string s){Notice.Text=s;NoticePanel.Visibility=Visibility.Visible;orb?.NoticeLine(s);}
@@ -172,6 +177,8 @@ internal partial class ChatWindow:Window {
     }
     void ToTray(){
         if(requestingDisplay)return;
+        CancelMicrophone();
+        FoldReading();
         if(toolTurn)sending?.Cancel();
         SavePos();CloseOrb();opt.Save();
         Hide();
@@ -185,6 +192,7 @@ internal partial class ChatWindow:Window {
     }
     void ExitApp(){
         if(exiting)return;
+        CancelMicrophone();
         exiting=true;clock.Stop();saveSkin.Stop();life.Cancel();sending?.Cancel();picture=null;
         if(hot)UnregisterHotKey(hwnd,504);
         try{SavePos();opt.Save();}catch{}
