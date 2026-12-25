@@ -31,6 +31,7 @@ internal partial class ChatWindow {
         void Item(string title,Action action){var m=new MenuItem{Header=title};m.Click+=(_,_)=>action();menu.Items.Add(m);}
         Item("收起 / 展开对话框",()=>orb?.SetExpanded(!orb.Expanded,true));
         Item("打开完整聊天",RestoreWindow);
+        Item("切换模式与工作台",OpenWork);
         Item("切换语音回复",()=>VoiceClick(null,null));
         Item("切换玻璃 / 全透明",SwitchGlass);
         Item("分享画面…",()=>_=SelectPicture(false));

@@ -45,6 +45,11 @@ internal static class Paths {
     }
 }
 internal sealed class Options {
+    public bool AssistantMode {get;set;}
+    public string WorkFolder {get;set;}="";
+    public bool WorkFiles {get;set;}
+    public string HarnessExe {get;set;}="";
+    public bool WorkspaceAccess {get;set;}
     public ApiOptions Api {get;set;}=new();
     public string ModelSize {get;set;}="4B";
     public string Backend {get;set;}="NPU";

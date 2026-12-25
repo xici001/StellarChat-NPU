@@ -13,7 +13,7 @@ internal partial class ChatWindow:Window {
     readonly Options opt=Options.Load();
     readonly Engine engine=new();
     readonly Semantic vectors=new();
-    readonly DispatcherTimer clock=new(){Interval=TimeSpan.FromSeconds(20)};
+    readonly DispatcherTimer clock=new(){Interval=TimeSpan.FromSeconds(10)};
     readonly CancellationTokenSource life=new();
     Journal db;
     Card card;
@@ -99,6 +99,8 @@ internal partial class ChatWindow:Window {
         catch{opt.Selected=Card.DefaultFile;card=Card.Read(Card.Resolve(opt.Selected));}
         card=opt.Current.Edited??card;
         db=new Journal(vectors,opt.Selected);
+        tasks=opt.AssistantMode?new WorkTasks(opt.Selected):null;
+        fullGrant=false;UpdateWorkMode();
         bool builtIn=opt.Selected=="Aemeath.json";
         var avatar=Path.ChangeExtension(Card.Resolve(opt.Selected),".png");
         if(builtIn||!File.Exists(avatar))avatar=Paths.R(File.Exists(Paths.R(@"assets\Aemeath.png"))?@"assets\Aemeath.png":@"characters\Default.png");
@@ -129,6 +131,7 @@ internal partial class ChatWindow:Window {
             !engine.Loaded?(lazy?"待机 · "+engine.Device:busy||started?"启动 "+engine.Device+"…":"准备中"):
             reading!=null?(voiceState.StartsWith("正在朗读")?"正在朗读":"正在准备语音…"):
             busy?"正在回复…":HasScreenGrant?"在线 · 按需看屏":"在线 · 本地 "+engine.Device;
+        if(fullGrant)state="完全权限 · "+state;
         State.Text=state;Dot.Fill=Color(readingScreen||watchUntil>DateTime.Now?"#F3658F":engine.Loaded?(opt.LightTheme?"#1FA68A":"#46E3BC"):"#F3AD5A");
         orb?.SetMode(busy,engine.Loaded,unread,watchUntil>DateTime.Now,started);
         if(UsingApi&&orb!=null)orb.ShortState.Text=busy?"API 回复中":"API";
@@ -137,6 +140,7 @@ internal partial class ChatWindow:Window {
         UpdateToolAppearance();
         RefreshThinking();RefreshSpeech();
         MicVisual(micHint);
+        if(fullGrant&&orb!=null)orb.ShortState.Text="完全权限";
         if(tray!=null)tray.Text=(unread?"有新消息 · ":"")+Paths.Clip(card.Name,18)+" · "+state;
     }
     void ShowNotice(string s){Notice.Text=s;NoticePanel.Visibility=Visibility.Visible;orb?.NoticeLine(s);}
@@ -167,6 +171,7 @@ internal partial class ChatWindow:Window {
         Item("分享画面…",()=>_=SelectPicture(false));Item("停止定时看屏陪伴",StopWatch);
         disableLookItem=menu.Items.Add("关闭按需看屏",null,(_,_)=>Dispatcher.BeginInvoke(DisableScreenTool));
         disableLookItem.Enabled=opt.OfferScreenTool;
+        Item("切换模式与工作台",OpenWork);
         Item("记忆与设置",()=>{RestoreWindow();SettingsClick(null,null);});
         menu.Items.Add(new WF.ToolStripSeparator());Item("退出并释放模型",ExitApp);tray.ContextMenuStrip=menu;
     }

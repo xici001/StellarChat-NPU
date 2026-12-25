@@ -239,8 +239,9 @@
       <Grid Margin="3,1,2,10" MinHeight="44" Effect="{DynamicResource TextHalo}">
         <Button x:Name="SpeakButton" HorizontalAlignment="Right" VerticalAlignment="Top" Width="31" Height="30" Padding="0" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="16" Click="VoiceClick" AutomationProperties.Name="语音回复"/>
         <Button x:Name="MicrophoneButton" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,0,34,0" Width="31" Height="30" Padding="0" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="16" Click="MicrophoneClick" AutomationProperties.Name="麦克风输入"/>
-        <TextBlock Name="Hint" Effect="{DynamicResource TextHalo}" Text="想对她说点什么…" Foreground="{DynamicResource Hint}" Margin="0,3,70,0" IsHitTestVisible="False" FontSize="14"/>
-        <TextBox x:Name="Input" Margin="0,0,70,0" Padding="0,3" VerticalScrollBarVisibility="Auto" PreviewKeyDown="InputKey" TextChanged="InputChanged" BorderThickness="0" Background="Transparent" TextWrapping="Wrap" AcceptsReturn="True" MaxHeight="108" MaxLength="1150" FontSize="14"/>
+        <Button x:Name="WorkButton" Content="陪伴模式 ▾" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,0,68,0" Height="30" Width="78" Padding="4,0" FontSize="12" Click="WorkClick" AutomationProperties.Name="切换模式和打开工作台"/>
+        <TextBlock Name="Hint" Effect="{DynamicResource TextHalo}" Text="想对她说点什么…" Foreground="{DynamicResource Hint}" Margin="0,3,151,0" IsHitTestVisible="False" FontSize="14" TextTrimming="CharacterEllipsis"/>
+        <TextBox x:Name="Input" Margin="0,0,151,0" Padding="0,3" VerticalScrollBarVisibility="Auto" PreviewKeyDown="InputKey" TextChanged="InputChanged" BorderThickness="0" Background="Transparent" TextWrapping="Wrap" AcceptsReturn="True" MaxHeight="108" MaxLength="1150" FontSize="14"/>
       </Grid>
       <DockPanel LastChildFill="False" Effect="{DynamicResource TextHalo}">
         <Button x:Name="Send" Background="{DynamicResource SendFill}" DockPanel.Dock="Right" Click="SendClick" Foreground="{DynamicResource OwnInk}" Padding="15,8" FontWeight="DemiBold" ToolTip="Enter 发送，Shift + Enter 换行">
@@ -273,6 +274,77 @@
       </DockPanel>
       <ScrollViewer Name="Sheet" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <StackPanel Margin="0,0,9,6">
+         <StackPanel x:Name="WorkPage" Visibility="Collapsed">
+          <Border Background="{DynamicResource Tool}" CornerRadius="13" Padding="4">
+           <UniformGrid Columns="2">
+            <Button Name="CompanionModeButton" Height="34" Content="陪伴模式" Click="SelectChatMode"/>
+            <Button Name="AssistantModeButton" Height="34" Content="助手模式" Click="SelectChatMode"/>
+           </UniformGrid>
+          </Border>
+          <StackPanel Name="CompanionPanel" Margin="3,15,3,0">
+           <TextBlock Name="CompanionTitle" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
+           <TextBlock Style="{StaticResource Desc}" Text="聊天、记忆、朗读、麦克风和按需看屏沿用你的设置。切换模式不会改变角色或对话。"/>
+           <WrapPanel Margin="0,14,0,0">
+            <Button Style="{StaticResource Chip}" Content="继续聊天" Click="Dismiss"/>
+            <Button Style="{StaticResource Chip}" Content="相处设置" Click="SettingsClick"/>
+            <Button Style="{StaticResource Chip}" Content="管理记忆" Click="MemoryClick"/>
+           </WrapPanel>
+           <TextBlock Style="{StaticResource H2}" Text="工作工具已暂停"/>
+           <TextBlock Style="{StaticResource Desc}" Text="这里不会创建待办、触发工作提醒、操作文件或启动 Harness。已有清单和工具设置会保留，切回助手模式后补提醒。"/>
+           <TextBlock Style="{StaticResource H2}" Text="需要一起做事时"/>
+           <TextBlock Style="{StaticResource Desc}" Text="选上方「助手模式」打开工作台。可以拆计划、记待办、整理文档，或把任务交给 Harness。文件和 Harness 需要单独开启。"/>
+          </StackPanel>
+          <StackPanel Name="AssistantPanel" Margin="0,12,0,0" Visibility="Collapsed">
+          <Border Background="{DynamicResource Tool}" CornerRadius="13" Padding="13,11">
+           <StackPanel>
+            <DockPanel>
+             <Button DockPanel.Dock="Right" Style="{StaticResource Chip}" Margin="5,0,0,0" Padding="8,5" Name="Finished" Content="已完成" Click="ToggleFinished"/>
+             <TextBlock Name="WorkSummary" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="15"/>
+            </DockPanel>
+            <TextBlock Style="{StaticResource Desc}" Text="写下待办，或输入「明早九点提醒我交周报」"/>
+            <DockPanel Margin="0,9,0,0">
+             <Button DockPanel.Dock="Right" Content="添加" Padding="13,6" Margin="7,0,0,0" Background="#A64070" Foreground="White" Click="AddWork"/>
+             <TextBox Name="WorkEntry" MaxLength="300" PreviewKeyDown="WorkKey" AutomationProperties.Name="新待办或提醒" Padding="9,7"/>
+            </DockPanel>
+            <TextBlock Name="WorkTip" Style="{StaticResource Desc}" Visibility="Collapsed"/>
+            <StackPanel Name="WorkList"/>
+            <Button Name="MoreTasks" Style="{StaticResource Chip}" Visibility="Collapsed" Content="显示更多" HorizontalAlignment="Left" Click="ExpandTasks"/>
+           </StackPanel>
+          </Border>
+          <TextBlock Style="{StaticResource Desc}" Text="仅当前角色运行时提醒。可收进托盘，退出后下次打开补提醒。"/>
+          <TextBlock Style="{StaticResource H2}" Text="工具权限"/>
+          <ComboBox Name="WorkPolicy" Height="32" SelectionChanged="ChangePolicy" AutomationProperties.Name="工具权限"/>
+          <TextBlock Style="{StaticResource Desc}" Name="WorkScope"/>
+          <DockPanel Margin="0,14,0,0">
+           <Button Style="{StaticResource Chip}" DockPanel.Dock="Right" Content="选择文件夹" Click="ChooseFolder"/>
+           <Button Name="ForgetFolder" Style="{StaticResource Chip}" DockPanel.Dock="Right" Content="移除" Click="ClearFolder"/>
+           <TextBlock VerticalAlignment="Center" FontWeight="SemiBold" Text="工作区"/>
+          </DockPanel>
+          <TextBlock Name="FolderPath" Style="{StaticResource Desc}"/>
+          <CheckBox Margin="0,9,0,0" Name="AllowFiles" Content="启用内置文件工具" Click="ToggleFiles"/>
+          <DockPanel Margin="0,13,0,0">
+           <Button Name="ChooseHost" DockPanel.Dock="Right" Style="{StaticResource Chip}" Content="选择程序" Click="ChooseHarness"/>
+           <Button Name="ForgetHost" DockPanel.Dock="Right" Style="{StaticResource Chip}" Content="关闭" Click="ClearHarness"/>
+           <TextBlock VerticalAlignment="Center" FontWeight="SemiBold" Text="DeepSeek Harness"/>
+          </DockPanel>
+          <TextBlock Name="HostPath" Style="{StaticResource Desc}"/>
+          <TextBlock Style="{StaticResource H2}" Text="带到聊天框"/>
+          <WrapPanel>
+           <Button Style="{StaticResource Chip}" Content="今日清单" Click="WorkExample" Tag="/今日"/>
+           <Button Style="{StaticResource Chip}" Content="拆解计划" Click="WorkExample" Tag="/计划 "/>
+           <Button Style="{StaticResource Chip}" Content="工作请求" Click="WorkExample" Tag="/工作 "/>
+           <Button Style="{StaticResource Chip}" Content="委托" Click="WorkExample" Tag="/委托 "/>
+          </WrapPanel>
+          <WrapPanel Margin="0,7,0,0">
+           <Button Style="{StaticResource Chip}" Content="找文件" Click="WorkExample" Tag="/找文件 "/>
+           <Button Style="{StaticResource Chip}" Content="查正文" Click="WorkExample" Tag="/搜索 "/>
+           <Button Style="{StaticResource Chip}" Content="读文档" Click="WorkExample" Tag="/读取 "/>
+           <Button Style="{StaticResource Chip}" Content="写报告" Click="WorkExample" Tag="/报告 周报.docx | "/>
+          </WrapPanel>
+          <TextBlock Style="{StaticResource Desc}" Text="试试「/整理 会议.docx | 提取结论和分工」或「/报告 周报.docx | 进度.txt」。用「/替换 便签.md | 原文 | 新文字」修改文本并保留备份。"/>
+          <TextBlock Style="{StaticResource Desc}" Text="工作消息保存在本地聊天记录，后续闲聊不引用。清除记录不会删除待办和已创建的文件。"/>
+          </StackPanel>
+         </StackPanel>
          <StackPanel x:Name="Settings">
             <TextBlock Style="{StaticResource H2}" Text="对话模型" Margin="0,5,0,7"/>
             <ComboBox Name="Provider" Height="32" Margin="0,0,0,9" SelectionChanged="ProviderChanged" AutomationProperties.Name="模型来源"/>

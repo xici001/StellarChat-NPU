@@ -11,6 +11,7 @@ internal partial class ChatWindow {
         CancelMicrophone();
         if(InManager)LeaveManager();
         Main.IsEnabled=false;
+        WorkPage.Visibility=Visibility.Collapsed;
         Settings.Visibility=Apply.Visibility=settings?Visibility.Visible:Visibility.Collapsed;
         Memories.Visibility=settings?Visibility.Collapsed:Visibility.Visible;
         DialogTitle.Text=settings?"相处设置":"我们的小事";
@@ -78,7 +79,7 @@ internal partial class ChatWindow {
         bool refresh=old!=key||next.Edited!=opt.Current.Edited;
         bool switchModel=!api&&(size!=engine.Size||engine.Device!=device);
         bool changeRoute=wasApi!=api||api&&(opt.Api.Address!=nextApi.Address||opt.Api.AllowImage!=nextApi.AllowImage);
-        if(changeRoute){ReleaseTool(false);StopWatch();lastLook=default;DetachClick(null,null);}
+        if(changeRoute){fullGrant=false;UpdateWorkMode();ReleaseTool(false);StopWatch();lastLook=default;DetachClick(null,null);}
         if(api)engine.Stop();
         opt.Api=nextApi;opt.Api.Enabled=api;
         StopSpeech(switchModel||!next.Speak||next.Voice!=opt.Current.Voice||next.SpeechDevice!=opt.Current.SpeechDevice||old!=key);
@@ -174,6 +175,11 @@ internal partial class ChatWindow {
         Render("chat");SettingsClick(null,null);Render("settings");
         Provider.SelectedIndex=1;ApiAddress.Text="https://api.example.com/v1";ApiModel.Text="example-chat";Render("api");
         Provider.SelectedIndex=0;MemoryClick(null,null);Render("memory");
+        Dismiss(null,null);opt.AssistantMode=true;tasks=new WorkTasks(opt.Selected);WorkClick(null,null);
+        // Lay out the scrolling sheet at the capture height before taking the snapshot.
+        GlassRoot.Measure(new Size(452,855));GlassRoot.Arrange(new Rect(0,0,452,855));GlassRoot.UpdateLayout();
+        Sheet.InvalidateScrollInfo();Sheet.InvalidateMeasure();Render("work",452,855);
+        opt.AssistantMode=false;tasks=null;RefreshModePage();Render("companion",452,510);
         Dismiss(null,null);Render("compact",380,510);
         engine.Dispose();vectors.Dispose();sysIcon.Dispose();
     }

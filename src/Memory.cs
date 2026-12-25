@@ -184,6 +184,12 @@ internal sealed class Journal {
         return DateTime.Now.Hour is >=23 or <6?"安静、亲近":"轻松，带点俏皮";
     }
     static bool Significant(string t)=>Regex.IsMatch(t,"记住|记一下|记着|别忘|叫我|我叫|我(很|比较|最|特别|不)?喜欢|生日|过敏|约好|说好了|纪念日|我养|我家|我讨厌|我打算|我明天|下周|明天要|我习惯|偏好|我爱吃|我的名字");
+    public long CommitWork(string user,string answer){
+        using var c=Open();
+        using var q=Q(c,@"INSERT INTO turns(profile,ts,usr,reply,img,omit) VALUES($p,$ts,$u,$r,0,1);
+            SELECT last_insert_rowid();",("ts",DateTime.Now.Ticks),("u",user),("r",answer));
+        return Convert.ToInt64(q.ExecuteScalar());
+    }
     public long Commit(string user,string answer,bool picture,bool remember,string mood){
         var ticks=DateTime.Now.Ticks;
         bool pin=Significant(user)&&!user.EndsWith("？")&&!user.EndsWith("?");
@@ -247,6 +253,10 @@ internal sealed class Journal {
         past.Reverse();
         var rec=useContext&&options.Remember?Recall(prompt,used):"";
         var sys=card.SystemText(options,rec,mood,image!=null,proactive);
+        if(!proactive&&Regex.IsMatch(prompt,"提醒我|帮我提醒|定时|闹钟|待办|工作台|委托|帮我.{0,12}(文件|报告|命令)"))
+            sys+=options.AssistantMode
+                ?"\n本轮没有执行工作工具。不要声称已设置提醒、写入文件或完成操作。需要实际办理时，请简短提示对方在工作台添加，或发送「/提醒 30分钟后 休息」「/待办 事项」「/工作 具体需求」等指令。"
+                :"\n当前是陪伴模式，没有工作工具。自然聊天即可，不要声称已设置提醒或完成操作。对方明确需要执行任务时，可提示切换到助手模式。";
         if(list.Count<3&&card.First.Length>0)
             sys+="\n聊天开始时你发过这句开场白：「"+card.Format(card.First,options.CallMe)+"」对方可能在接这句话。";
         if(list.Count>0)sys+="\n上一轮消息时间是 "+list[0].At.ToString("M月d日 HH:mm")+"。";

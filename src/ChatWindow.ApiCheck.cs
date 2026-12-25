@@ -76,6 +76,8 @@ internal partial class ChatWindow {
             opt.Api.ShareHistory=true;
             var withContext=db.Build(card,opt,"下一句",null,false,out _);
             check(withContext.Count>2&&withContext.Any(m=>m.content as string=="打个招呼。"),"explicit history opt-in");
+            check(!withContext.Any(m=>m.content is string t&&t.Contains("work-fixture")),"API history omits work messages");
+            await VerifyWorkApi(check,fake);
             opt.Api.ShareHistory=false;
             fake.Status=HttpStatusCode.Unauthorized;
             rejected=false;

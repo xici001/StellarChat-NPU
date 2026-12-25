@@ -96,6 +96,7 @@ internal partial class ChatWindow {
 #if VOICE_INPUT
             await VerifyMicrophonePipeline(Check);
 #endif
+            await VerifyWork(Check);
             await VerifyApi(Check);
             Log("PASS");
         }catch(Exception e){Log(e.ToString());}

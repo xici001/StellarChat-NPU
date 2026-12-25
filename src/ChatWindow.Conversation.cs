@@ -108,7 +108,7 @@ internal partial class ChatWindow {
     }
     void SetBusy(bool b){
         busy=b;SendText.Text=b?"停止":"发送";SendIcon.Text=b?"\uE71A":"\uE724";
-        Eye.IsEnabled=MemBtn.IsEnabled=SettingsBtn.IsEnabled=!b;SetStatus();
+        WorkButton.IsEnabled=Eye.IsEnabled=MemBtn.IsEnabled=SettingsBtn.IsEnabled=!b;SetStatus();
     }
     async void SendClick(object s,RoutedEventArgs e){
         CancelMicrophone();
@@ -119,6 +119,7 @@ internal partial class ChatWindow {
             ShowNotice("已关闭自动看屏和定时陪伴。");return;
         }
         if(msg==""&&picture==null){if(orb==null)Input.Focus();else orb.FocusEditor();return;}
+        if(picture!=null&&(opt.AssistantMode||msg.StartsWith('/')||msg.StartsWith('／'))&&WorkRequest.Parse(msg)!=null){ShowNotice("工作指令不能附带画面。请先移除截图，再发送。");return;}
         if(UsingApi&&picture!=null&&!ConfirmApiImage())return;
         if(msg=="")msg="看看这张画面，你注意到了什么？";
         var bytes=picture;
@@ -134,20 +135,27 @@ internal partial class ChatWindow {
         if(busy||exiting||UsingApi&&auto)return;
         if(!micReply)CancelMicrophone();
         if(!auto)StopSpeech(false);
-        bool sync=!auto&&CanRead;
+        if(!opt.AssistantMode&&!auto&&(msg.StartsWith('/')||msg.StartsWith('／'))&&WorkRequest.Parse(msg)!=null){
+            ShowNotice("陪伴模式已暂停工作工具。这条指令没有发送。点「陪伴模式」可切换到助手模式。");
+            if(Input.Text.Length==0)Input.Text=msg;
+            return;
+        }
+        var job=!opt.AssistantMode||auto||shot!=null?null:WorkRequest.Parse(msg);
+        bool sync=!auto&&CanRead&&job?.Private!=true;
         if(sync)speech.Prime(opt.Current);
         if(History.Children.Count>175)Reload();
         ClearNotice(null,null);
         sending=CancellationTokenSource.CreateLinkedTokenSource(life.Token);
         var ct=sending.Token;last=DateTime.Now;
-        if(Regex.IsMatch(msg,"别打扰|不要打扰|安静一下|别发消息|晚安|睡觉了")){opt.Snooze=last.AddHours(8);opt.Save();}
+        if(job==null&&Regex.IsMatch(msg,"别打扰|不要打扰|安静一下|别发消息|晚安|睡觉了")){opt.Snooze=last.AddHours(8);opt.Save();}
         SetBusy(true);Stamp(last);
         TextBlock userBlock=null;
         if(!auto)userBlock=Bubble(msg,true,last,shot!=null);
         else if(shot!=null)AddTime("看屏陪伴 · 已分享所选区域");
         var targetBlock=Bubble("···",false,last);targetBlock.SetResourceReference(TextBlock.ForegroundProperty,"Accent");ToBottom();
         try{
-            if(ScreenTool.AllowedForTurn(ScreenEnabled,auto,shot!=null,msg)){
+            string direct=job==null?null:await RunWork(job,targetBlock,ct);
+            if(job==null&&ScreenTool.AllowedForTurn(ScreenEnabled,auto,shot!=null,msg)){
                 shot=await ReadForQuestion(msg,targetBlock,ct);
                 if(shot!=null&&userBlock?.Parent is StackPanel stack){
                     var tag=new TextBlock{Text="▧  按需看屏 · 已取一帧",FontSize=11,Margin=new Thickness(0,0,0,4)};
@@ -159,7 +167,7 @@ internal partial class ChatWindow {
             var screenText=shot==null?null:await Task.Run(()=>Grab.Text(shot),ct);
             ct.ThrowIfCancellationRequested();
             var mood="";
-            var messages=await Task.Run(()=>db.Build(card,opt,msg,shot,auto,out mood,screenText),ct);
+            var messages=job==null?await Task.Run(()=>db.Build(card,opt,msg,shot,auto,out mood,screenText),ct):null;
             ct.ThrowIfCancellationRequested();
             targetBlock.SetResourceReference(TextBlock.ForegroundProperty,"Ink");
             var benchmark=Stopwatch.StartNew();
@@ -184,14 +192,15 @@ internal partial class ChatWindow {
                 }
                 Render(text);
             }
-            string ans=await Reply(messages,part=>UpdateReply(Clean(part),false),ct,shot!=null,
+            string ans=direct??await Reply(messages,part=>UpdateReply(Clean(part),false),ct,shot!=null,
                 auto?110:opt.Style=="简短"?140:330,precise,!auto&&opt.Thinking,targetBlock);
             ct.ThrowIfCancellationRequested();
-            ans=Clean(ans);
+            if(job==null)ans=Clean(ans);
+            else if(ans.Length>200)sync=false;
             if(ans=="")throw new InvalidOperationException("本轮没有生成文字。");
             UpdateReply(ans,true);
             if(!exiting){
-                long id=await Task.Run(()=>db.Commit(auto?"":msg,ans,shot!=null,opt.Remember,mood));
+                long id=await Task.Run(()=>job==null?db.Commit(auto?"":msg,ans,shot!=null,opt.Remember,mood):db.CommitWork(msg,ans));
                 lastTurnUsedTool=toolTurn;
                 targetBlock.Tag=id;if(userBlock!=null)userBlock.Tag=id;
                 if(auto){opt.LastHello=DateTime.Now;opt.Save();}
@@ -201,10 +210,10 @@ internal partial class ChatWindow {
         }catch(LookUnavailable ex){
             if(!exiting){Reload();if(Input.Text.Length==0)Input.Text=msg;ShowNotice(ex.Message);}
         }catch(OperationCanceledException){
-            if(!exiting){Reload();if(!auto&&Input.Text.Length==0)Input.Text=msg;ShowNotice(ct.IsCancellationRequested?"已停止，未保存本轮对话。":"本轮超时，请重试。");}
+            if(!exiting){Reload();if(!auto&&Input.Text.Length==0)Input.Text=msg;ShowNotice(job!=null?"操作已中断。已完成的修改不会撤销，重试前请先核对。":ct.IsCancellationRequested?"已停止，未保存本轮对话。":"本轮超时，请重试。");}
         }catch(Exception ex){
             if(!exiting){
-                Paths.Log("发送失败 "+ex.GetType().Name+" "+Paths.Clip(ex.Message,130));
+                Paths.Log("发送失败 "+ex.GetType().Name+(job==null?" "+Paths.Clip(ex.Message,130):""));
                 Reload();if(!auto&&Input.Text.Length==0)Input.Text=msg;
                 ShowNotice(ex is HttpRequestException?"本地引擎连接中断，请在设置中重启引擎。":ex.Message);
             }
@@ -261,6 +270,7 @@ internal partial class ChatWindow {
             await SelectPicture(true);
     }
     async Task Tick(){
+        if(opt.AssistantMode&&!exiting&&!busy&&!selecting&&!Confirming&&!requestingDisplay&&microphone==null&&CheckDue())return;
         if(UsingApi||exiting||microphone!=null)return;var now=DateTime.Now;
         if(watchUntil!=DateTime.MinValue&&now>=watchUntil)StopWatch();
         if(busy||speech.Playing||selecting||Confirming||InManager||requestingDisplay||Overlay.IsVisible||picture!=null||Input.Text.Length>0||!engine.Loaded)return;
