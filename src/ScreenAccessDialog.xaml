@@ -1,0 +1,39 @@
+<Window x:Class="Aemeath.ScreenAccessDialog" x:ClassModifier="internal"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="按需看屏 · 星间来信" FontFamily="Microsoft YaHei UI" FontSize="13"
+ Width="374" SizeToContent="Height" WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+ WindowStyle="None" ResizeMode="NoResize" AllowsTransparency="True" Background="Transparent"
+ Foreground="{DynamicResource Ink}" Topmost="True" UseLayoutRounding="True">
+ <Border Margin="9" Padding="19,17,19,16" Background="{DynamicResource Paper}" BorderThickness="1" BorderBrush="{DynamicResource Rim}" CornerRadius="18">
+  <Border.Effect><DropShadowEffect BlurRadius="13" Opacity=".36" ShadowDepth="3"/></Border.Effect>
+  <StackPanel>
+   <DockPanel Margin="0,0,0,12" MouseLeftButtonDown="MoveDialog">
+    <Button DockPanel.Dock="Right" Content="✕" Padding="6,3" Click="Deny" ToolTip="取消"/>
+    <StackPanel Orientation="Horizontal">
+     <Grid Width="20" Height="16" VerticalAlignment="Center">
+      <Path Stroke="{DynamicResource Accent}" StrokeThickness="1.55" Data="M1 8 Q10 -4 19 8 Q10 20 1 8 Z"/>
+      <Ellipse Width="6" Height="6" Fill="{DynamicResource Accent}"/>
+     </Grid>
+     <TextBlock Text="按需看屏" FontWeight="Bold" FontSize="17" Margin="8,0,0,0"/>
+    </StackPanel>
+   </DockPanel>
+   <TextBlock Name="Question" TextWrapping="Wrap" LineHeight="22" FontWeight="DemiBold" FontSize="14"/>
+   <Border Padding="10,9" CornerRadius="11" Background="{DynamicResource Note}" Margin="0,10,0,10">
+    <StackPanel>
+     <TextBlock Name="DisplayName" FontWeight="SemiBold" Foreground="{DynamicResource Accent}"/>
+     <TextBlock Margin="0,4,0,0" Foreground="{DynamicResource Muted}" TextWrapping="Wrap" LineHeight="19" FontSize="12"
+       Text="会读取这块屏幕的整个可见画面，包括其他应用和通知。请先移开密码、私人聊天等敏感内容。"/>
+    </StackPanel>
+   </Border>
+   <TextBlock TextWrapping="Wrap" LineHeight="20" FontSize="12" Text="只在你发消息后按需看一帧。本机识别，不保存截图，回复文字会留在聊天记录里。点眼睛图标可随时关闭。"/>
+   <Button Name="AllowSession" Margin="0,15,0,7" Background="#A64070" Foreground="White" Padding="12,9" FontWeight="DemiBold" Content="本次运行允许" Click="SessionClick"/>
+   <Grid>
+    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Name="OnceCol" Width="Auto"/></Grid.ColumnDefinitions>
+    <Button Name="Cancel" Background="{DynamicResource Tool}" Padding="10,8" Content="取消" Click="Deny" IsCancel="True"/>
+    <Button Grid.Column="1" Name="AllowOnce" Margin="7,0,0,0" Width="154" Padding="10,8" Background="{DynamicResource Tool}" Content="仅这一次" Click="OnceClick"/>
+   </Grid>
+   <Button Margin="0,7,0,0" Foreground="{DynamicResource Muted}" FontSize="12" Padding="6,4" Content="关闭自动看屏，不再询问" Click="DisableClick"/>
+  </StackPanel>
+ </Border>
+</Window>

@@ -1,0 +1,412 @@
+<Window x:Class="Aemeath.ChatWindow" x:ClassModifier="internal"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+ Title="星间来信" FontFamily="Microsoft YaHei UI" FontSize="13" AllowsTransparency="True" Background="Transparent" Foreground="{DynamicResource Ink}" Width="460" Height="715" MinWidth="380" MinHeight="500"
+ WindowStyle="None" ResizeMode="CanResize" WindowStartupLocation="Manual" TextOptions.TextFormattingMode="Display" UseLayoutRounding="True">
+ <shell:WindowChrome.WindowChrome>
+   <shell:WindowChrome CaptionHeight="0" CornerRadius="0" GlassFrameThickness="0" ResizeBorderThickness="5"/>
+ </shell:WindowChrome.WindowChrome>
+ <Window.Resources>
+  <Style TargetType="Button">
+    <Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="Background" Value="Transparent"/>
+    <Setter Property="Cursor" Value="Hand"/><Setter Property="Padding" Value="11,7"/>
+    <Setter Property="BorderThickness" Value="0"/>
+    <Setter Property="Template"><Setter.Value>
+      <ControlTemplate TargetType="Button">
+        <Grid><Border x:Name="touch" Background="{DynamicResource Hover}" CornerRadius="10" Opacity="0"/>
+        <Border x:Name="bb" CornerRadius="10" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}" BorderThickness="{TemplateBinding BorderThickness}" BorderBrush="{TemplateBinding BorderBrush}">
+          <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        </Border></Grid>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bb" Property="Opacity" Value=".9"/><Setter TargetName="touch" Property="Opacity" Value="1"/><Setter TargetName="bb" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>
+          <Trigger Property="IsPressed" Value="True"><Setter TargetName="bb" Property="Opacity" Value=".54"/></Trigger>
+          <Trigger Property="IsEnabled" Value="False"><Setter TargetName="bb" Property="Opacity" Value=".43"/></Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate>
+    </Setter.Value></Setter>
+  </Style>
+  <Style x:Key="Glyph" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+    <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets"/><Setter Property="FontSize" Value="14"/>
+    <Setter Property="Background" Value="{DynamicResource GlyphFill}"/><Setter Property="Height" Value="30"/><Setter Property="Width" Value="30"/>
+    <Setter Property="Padding" Value="0"/><Setter Property="Margin" Value="4,0,0,0"/>
+  </Style>
+  <Style x:Key="Chip" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+    <Setter Property="Background" Value="{DynamicResource Tool}"/><Setter Property="Margin" Value="0,0,6,0"/>
+    <Setter Property="Padding" Value="9,7"/><Setter Property="FontSize" Value="12"/>
+  </Style>
+  <Style x:Key="ThinkSwitch" TargetType="ToggleButton">
+   <Setter Property="Cursor" Value="Hand"/>
+   <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+   <Setter Property="Background" Value="{DynamicResource ChatTool}"/>
+   <Setter Property="BorderBrush" Value="Transparent"/>
+   <Setter Property="FontSize" Value="12"/>
+   <Setter Property="AutomationProperties.Name" Value="思考模式"/>
+   <Setter Property="Template">
+    <Setter.Value>
+     <ControlTemplate TargetType="ToggleButton">
+      <Border x:Name="Frame" CornerRadius="10" BorderThickness="1" BorderBrush="{TemplateBinding BorderBrush}" Background="{TemplateBinding Background}">
+       <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Center">
+        <Viewbox Width="{TemplateBinding FontSize}" Height="{TemplateBinding FontSize}" Margin="0,0,3,0">
+         <Grid Width="16" Height="16">
+          <Path x:Name="Emblem" Stroke="{TemplateBinding Foreground}" StrokeThickness="1.45" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+            Data="M6 11.5 C6 9 3 9 3 5.8 A5 5 0 1 1 13 5.8 C13 9 10 9 10 11.5 Z M6.6 14.3 H9.4"/>
+         </Grid>
+        </Viewbox>
+        <TextBlock Text="{TemplateBinding Content}" VerticalAlignment="Center"/>
+       </StackPanel>
+      </Border>
+      <ControlTemplate.Triggers>
+       <Trigger Property="IsMouseOver" Value="True"><Setter Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>
+       <Trigger Property="IsChecked" Value="True">
+        <Setter Property="Background" Value="{DynamicResource SelectedPin}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource Accent}"/>
+        <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
+        <Setter Property="FontWeight" Value="DemiBold"/>
+        <Setter TargetName="Emblem" Property="StrokeThickness" Value="2"/>
+        <Setter TargetName="Emblem" Property="Data" Value="M2.5 8 L6.2 12 L13.5 4"/>
+       </Trigger>
+       <Trigger Property="IsPressed" Value="True"><Setter TargetName="Frame" Property="Opacity" Value=".6"/></Trigger>
+       <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Frame" Property="Opacity" Value=".68"/></Trigger>
+      </ControlTemplate.Triggers>
+     </ControlTemplate>
+    </Setter.Value>
+   </Setter>
+  </Style>
+  <Style x:Key="H2" TargetType="TextBlock">
+    <Setter Property="FontWeight" Value="DemiBold"/><Setter Property="FontSize" Value="13"/><Setter Property="Margin" Value="0,17,0,7"/>
+  </Style>
+  <Style x:Key="Desc" TargetType="TextBlock">
+    <Setter Property="TextWrapping" Value="Wrap"/><Setter Property="LineHeight" Value="20"/>
+    <Setter Property="FontSize" Value="12"/><Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+    <Setter Property="Margin" Value="0,5,0,0"/>
+  </Style>
+  <Style TargetType="CheckBox"><Setter Property="Margin" Value="0,10,0,3"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="VerticalContentAlignment" Value="Center"/></Style>
+  <Style TargetType="TextBox">
+    <Setter Property="Background" Value="{DynamicResource TextField}"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="CaretBrush" Value="{DynamicResource Accent}"/>
+    <Setter Property="SelectionBrush" Value="#E1ADCA"/><Setter Property="Padding" Value="10,8"/><Setter Property="BorderThickness" Value="0"/>
+    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TextBox"><Border Background="{TemplateBinding Background}" CornerRadius="9" Padding="{TemplateBinding Padding}"><ScrollViewer x:Name="PART_ContentHost" Focusable="False"/></Border></ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style TargetType="ScrollBar">
+    <Setter Property="Width" Value="10"/><Setter Property="MinWidth" Value="0"/>
+    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ScrollBar">
+      <Grid Background="Transparent">
+        <Track x:Name="PART_Track" IsDirectionReversed="True" Orientation="Vertical">
+          <Track.DecreaseRepeatButton><RepeatButton Command="ScrollBar.PageUpCommand" Opacity="0" Focusable="False"/></Track.DecreaseRepeatButton>
+          <Track.Thumb><Thumb MinHeight="23"><Thumb.Template><ControlTemplate TargetType="Thumb">
+            <Border CornerRadius="3" Background="{DynamicResource Thumb}" Margin="2,2,3,2"/>
+          </ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
+          <Track.IncreaseRepeatButton><RepeatButton Command="ScrollBar.PageDownCommand" Opacity="0" Focusable="False"/></Track.IncreaseRepeatButton>
+        </Track>
+      </Grid>
+    </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style TargetType="ComboBoxItem">
+    <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBoxItem">
+      <Border Padding="10,6" Background="Transparent" CornerRadius="6" x:Name="item"><ContentPresenter/></Border>
+      <ControlTemplate.Triggers>
+       <Trigger Property="IsSelected" Value="True"><Setter TargetName="item" Property="Background" Value="{DynamicResource Highlight}"/></Trigger>
+       <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="item" Property="Background" Value="{DynamicResource Hover}"/></Trigger>
+      </ControlTemplate.Triggers>
+    </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style TargetType="ComboBox">
+    <Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="MaxDropDownHeight" Value="220"/>
+    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBox">
+      <Grid>
+       <ToggleButton Focusable="False" ClickMode="Press" Cursor="Hand" IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
+        <ToggleButton.Template><ControlTemplate TargetType="ToggleButton">
+         <Border Background="{DynamicResource TextField}" CornerRadius="8" BorderThickness="1" BorderBrush="{DynamicResource SubEdge}">
+          <Path HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0" Data="M 0,0 L 4,4 L 8,0" StrokeThickness="1.35" Stroke="{DynamicResource Muted}"/>
+         </Border>
+        </ControlTemplate></ToggleButton.Template>
+       </ToggleButton>
+       <ContentPresenter Margin="10,0,24,0" VerticalAlignment="Center" Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}" IsHitTestVisible="False"/>
+       <Popup x:Name="PART_Popup" AllowsTransparency="True" Placement="Bottom" Focusable="False" IsOpen="{TemplateBinding IsDropDownOpen}">
+        <Border CornerRadius="9" Background="{DynamicResource Paper}" BorderThickness="1" BorderBrush="{DynamicResource Edge}" Padding="3" MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}" MaxHeight="{TemplateBinding MaxDropDownHeight}">
+         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><ItemsPresenter/></ScrollViewer>
+        </Border>
+       </Popup>
+      </Grid>
+    </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style x:Key="TintSlider" TargetType="Slider">
+    <Setter Property="Height" Value="25"/>
+    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Slider">
+      <Grid Background="Transparent">
+       <Border Background="{DynamicResource Track}" CornerRadius="2" Height="4"/>
+       <Track x:Name="PART_Track">
+        <Track.DecreaseRepeatButton>
+          <RepeatButton Command="Slider.DecreaseLarge" Focusable="False"><RepeatButton.Template>
+           <ControlTemplate TargetType="RepeatButton"><Border Background="Transparent"><Border Background="{DynamicResource Accent}" Height="4" CornerRadius="2"/></Border></ControlTemplate>
+          </RepeatButton.Template></RepeatButton>
+        </Track.DecreaseRepeatButton>
+        <Track.Thumb>
+         <Thumb Height="16" Width="16" Cursor="Hand"><Thumb.Template>
+           <ControlTemplate TargetType="Thumb"><Ellipse Fill="{DynamicResource Accent}" Stroke="#FFFCFC" StrokeThickness="1.6"/></ControlTemplate>
+         </Thumb.Template></Thumb>
+        </Track.Thumb>
+        <Track.IncreaseRepeatButton><RepeatButton Focusable="False" Command="Slider.IncreaseLarge" Opacity="0"/></Track.IncreaseRepeatButton>
+       </Track>
+      </Grid>
+    </ControlTemplate></Setter.Value></Setter>
+  </Style>
+ </Window.Resources>
+ <Grid x:Name="GlassRoot" RenderOptions.BitmapScalingMode="HighQuality" SizeChanged="FitGlass">
+  <Border x:Name="Backdrop" Background="{DynamicResource Base}" IsHitTestVisible="False"/>
+  <Grid x:Name="Main" Background="Transparent">
+   <Grid.RowDefinitions><RowDefinition x:Name="HeroRow" Height="158"/><RowDefinition/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+   <Grid x:Name="Hero" Background="#01000000" ClipToBounds="True" MouseLeftButtonDown="DragTitle">
+    <Grid Name="HeroArt" IsHitTestVisible="False">
+    <Border Background="{DynamicResource Banner}" IsHitTestVisible="False" BorderBrush="{DynamicResource SubEdge}" BorderThickness="0,0,0,1"/>
+    <Canvas IsHitTestVisible="False">
+      <Ellipse Canvas.Left="-44" Canvas.Top="30" Width="490" Height="94" Stroke="{DynamicResource Orbital}" StrokeThickness="1.2"><Ellipse.RenderTransform><RotateTransform Angle="-10" CenterX="205" CenterY="47"/></Ellipse.RenderTransform></Ellipse>
+      <Ellipse Canvas.Left="122" Canvas.Top="-70" Width="316" Height="316" Fill="{DynamicResource Halo}"/>
+      <Ellipse Canvas.Left="132" Canvas.Top="-60" Width="296" Height="296" Stroke="{DynamicResource Orbital}" StrokeThickness="1"/>
+      <Path Canvas.Left="150" Canvas.Top="54" Fill="White" Data="M9 0 L11 7 L18 9 L11 11 L9 18 L7 11 L0 9 L7 7Z"/>
+      <Path Canvas.Left="176" Canvas.Top="117" Fill="#FCFFFA" Data="M6 0 L8 4 L12 6 L8 8 L6 12 L4 8 L0 6 L4 4Z"/>
+    </Canvas>
+    <Grid HorizontalAlignment="Right" Width="310" IsHitTestVisible="False" ClipToBounds="False">
+     <Canvas><Image x:Name="Cover" Width="610" Height="605" Canvas.Left="-145" Canvas.Top="-57" RenderOptions.BitmapScalingMode="HighQuality" Stretch="Uniform"/></Canvas>
+    </Grid>
+    <Border IsHitTestVisible="False" Width="225" HorizontalAlignment="Left" Background="{DynamicResource Fade}"/>
+    <StackPanel HorizontalAlignment="Left" Margin="24,21,0,0" VerticalAlignment="Top" IsHitTestVisible="False">
+      <StackPanel Orientation="Horizontal"><Path Data="M8 0 L10 6 L16 8 L10 10 L8 16 L6 10 L0 8 L6 6Z" Fill="{DynamicResource Accent}" VerticalAlignment="Center"/><TextBlock Margin="6,0,0,0" Text="星 间 来 信" FontSize="11" FontWeight="DemiBold" Foreground="{DynamicResource Caption}"/></StackPanel>
+      <TextBlock x:Name="TitleName" FontSize="29" FontWeight="Bold" Margin="-1,10,0,0" MaxWidth="172" TextTrimming="CharacterEllipsis" Text="星间来信"/>
+      <TextBlock x:Name="SubName" FontSize="11" FontFamily="Segoe UI" FontWeight="SemiBold" Foreground="{DynamicResource Sub}" Text="A E M E A T H   /   飞行雪绒" Margin="1,1,0,10"/>
+      <Border HorizontalAlignment="Left" Background="{DynamicResource Pill}" BorderBrush="{DynamicResource SubEdge}" BorderThickness="1" CornerRadius="12" Padding="9,4">
+        <StackPanel Orientation="Horizontal"><Ellipse Name="Dot" Fill="#C48B47" Width="7" Height="7"/><TextBlock Name="State" Margin="6,0,0,0" Foreground="{DynamicResource Label}" FontSize="11" Text="正在连接 NPU"/></StackPanel>
+      </Border>
+    </StackPanel>
+    </Grid>
+    <StackPanel x:Name="SlimTitle" Effect="{DynamicResource TextHalo}" HorizontalAlignment="Left" Orientation="Horizontal" Margin="16,0,0,0" VerticalAlignment="Center" Visibility="Collapsed" IsHitTestVisible="False">
+     <Ellipse Width="37" Height="37" Stroke="#DFFFFFFF" StrokeThickness="1.1">
+      <Ellipse.Fill><ImageBrush x:Name="SmallFace" Stretch="UniformToFill"/></Ellipse.Fill>
+     </Ellipse>
+     <StackPanel Margin="9,0,0,0" VerticalAlignment="Center" Effect="{DynamicResource TextHalo}">
+      <TextBlock FontSize="16" FontWeight="Bold" MaxWidth="112" TextTrimming="CharacterEllipsis" HorizontalAlignment="Left" Text="{Binding Text, ElementName=TitleName}"/>
+      <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+       <Ellipse Fill="{Binding Fill, ElementName=Dot}" Width="7" Height="7" Margin="0,0,5,0"/>
+       <TextBlock FontSize="11" Text="{Binding Text, ElementName=State}" Foreground="{DynamicResource Ink}"/>
+      </StackPanel>
+     </StackPanel>
+    </StackPanel>
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,13,12,0" Effect="{DynamicResource TextHalo}">
+      <Button x:Name="AutoEye" Style="{StaticResource Glyph}" Click="AccessClick" AutomationProperties.Name="按需看屏">
+       <Grid Width="20" Height="18">
+        <Path Stroke="{Binding Foreground,ElementName=AutoEye}" StrokeThickness="1.5" Data="M1 9 Q10 -3 19 9 Q10 21 1 9 Z"/>
+        <Ellipse Width="6" Height="6" Fill="{Binding Foreground,ElementName=AutoEye}"/>
+        <Ellipse Name="ToolLight" Width="6" Height="6" VerticalAlignment="Top" HorizontalAlignment="Right" Visibility="Collapsed"/>
+       </Grid>
+      </Button>
+      <Button Style="{StaticResource Glyph}" x:Name="Pin" ToolTip="窗口置顶" Content="&#xE718;" Click="PinClick"/>
+      <Button x:Name="OrbButton" Style="{StaticResource Glyph}" Width="72" ToolTip="缩为悬浮球 · Ctrl + M" Click="OrbClick">
+       <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8A0;" FontSize="12" VerticalAlignment="Center"/><TextBlock Text="悬浮球" FontSize="12" FontFamily="Microsoft YaHei UI" Margin="4,0,0,0" VerticalAlignment="Center"/></StackPanel>
+      </Button>
+      <Button Style="{StaticResource Glyph}" ToolTip="最小化" Content="&#xE921;" Click="MinClick"/>
+      <Button Style="{StaticResource Glyph}" ToolTip="收至系统托盘，右键托盘图标可退出" Content="&#xE8BB;" Click="TrayClick"/>
+    </StackPanel>
+   </Grid>
+   <ScrollViewer Grid.Row="1" Name="Scroll" Background="Transparent" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" PanningMode="VerticalOnly">
+    <StackPanel x:Name="History" Margin="17,5,15,10"/>
+   </ScrollViewer>
+   <Border x:Name="NoticePanel" Grid.Row="2" Visibility="Collapsed" Background="{DynamicResource NotifyBack}" Padding="12,7" Margin="14,3" CornerRadius="10"><DockPanel>
+    <Button DockPanel.Dock="Right" Click="ClearNotice" Padding="6,1" Content="✕"/><TextBlock x:Name="Notice" Foreground="{DynamicResource NotifyInk}" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center"/>
+   </DockPanel></Border>
+   <Border Name="ComposerBox" Grid.Row="3" Margin="13,5,13,14" Padding="12,10,12,11" CornerRadius="19" BorderThickness="1" BorderBrush="{DynamicResource ComposerEdge}" Background="{DynamicResource Composer}">
+    <StackPanel>
+      <Border x:Name="GlassBar" Visibility="Collapsed" Padding="10,7,10,7" Margin="-6,-4,-6,9" CornerRadius="12" BorderThickness="1" BorderBrush="{DynamicResource Edge}" Background="{DynamicResource Paper}">
+        <StackPanel>
+          <DockPanel LastChildFill="False">
+            <Button DockPanel.Dock="Right" Click="ToggleGlass" Content="完成" Foreground="{DynamicResource Accent}" FontWeight="SemiBold" Padding="7,5"/>
+            <Button DockPanel.Dock="Right" x:Name="ThemeButton" Click="ThemeClick" Content="切换浅色" Padding="8,5" FontSize="12" Background="{DynamicResource Tool}"/>
+            <Button DockPanel.Dock="Right" Click="ResetGlass" Content="重置" Padding="8,5" Margin="0,0,4,0" FontSize="12" Foreground="{DynamicResource Muted}"/>
+            <Button DockPanel.Dock="Right" Content="全透明" Click="FullGlass" Foreground="{DynamicResource Accent}" FontWeight="SemiBold" Background="{DynamicResource Highlight}" Padding="8,5"/>
+            <TextBlock DockPanel.Dock="Left" Text="透明度" FontSize="13" FontWeight="SemiBold" Margin="1,0,0,0" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>
+          </DockPanel>
+          <DockPanel Margin="1,4,0,0">
+            <TextBlock DockPanel.Dock="Right" Name="GlassReadout" Foreground="{DynamicResource Accent}" TextAlignment="Right" VerticalAlignment="Center" Width="43" FontFamily="Segoe UI" FontWeight="SemiBold"/>
+            <Slider Name="GlassLevel" Style="{StaticResource TintSlider}" Minimum="0" Maximum="100" TickFrequency="1" SmallChange="1" LargeChange="10" IsSnapToTickEnabled="True" IsMoveToPointEnabled="True" ValueChanged="GlassLevelChanged" AutomationProperties.Name="背景透明度"/>
+          </DockPanel>
+        </StackPanel>
+      </Border>
+      <DockPanel Effect="{DynamicResource TextHalo}" Name="Attachment" Visibility="Collapsed" Margin="0,1,0,9">
+        <Button Content="取消" DockPanel.Dock="Right" Click="DetachClick" Background="{DynamicResource Tool}"/>
+        <Image x:Name="Thumb" Width="74" Height="42" Stretch="Uniform" HorizontalAlignment="Left"/>
+        <TextBlock Margin="10,0" VerticalAlignment="Center" Text="仅随本条发送 · 本地识别" Foreground="{DynamicResource Muted}" FontSize="12"/>
+      </DockPanel>
+      <Grid Margin="3,1,2,10" MinHeight="44" Effect="{DynamicResource TextHalo}">
+        <Button x:Name="SpeakButton" HorizontalAlignment="Right" VerticalAlignment="Top" Width="31" Height="30" Padding="0" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="16" Click="VoiceClick" AutomationProperties.Name="语音回复"/>
+        <TextBlock Name="Hint" Effect="{DynamicResource TextHalo}" Text="想对她说点什么…" Foreground="{DynamicResource Hint}" Margin="0,3,36,0" IsHitTestVisible="False" FontSize="14"/>
+        <TextBox x:Name="Input" Margin="0,0,36,0" Padding="0,3" VerticalScrollBarVisibility="Auto" PreviewKeyDown="InputKey" TextChanged="InputChanged" BorderThickness="0" Background="Transparent" TextWrapping="Wrap" AcceptsReturn="True" MaxHeight="108" MaxLength="1150" FontSize="14"/>
+      </Grid>
+      <DockPanel LastChildFill="False" Effect="{DynamicResource TextHalo}">
+        <Button x:Name="Send" Background="{DynamicResource SendFill}" DockPanel.Dock="Right" Click="SendClick" Foreground="{DynamicResource OwnInk}" Padding="15,8" FontWeight="DemiBold" ToolTip="Enter 发送，Shift + Enter 换行">
+         <StackPanel Orientation="Horizontal"><TextBlock x:Name="SendText" Text="发送"/><TextBlock x:Name="SendIcon" Text="&#xE724;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Margin="7,0,0,0" VerticalAlignment="Center"/></StackPanel>
+        </Button>
+        <Button x:Name="Eye" Background="{DynamicResource ChatTool}" Style="{StaticResource Chip}" Click="EyeClick" ToolTip="选取屏幕区域或整屏预览，也可按 Ctrl + Alt + S">
+         <StackPanel Orientation="Horizontal"><TextBlock Name="EyeIcon" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Text="&#xE7F4;" FontSize="14" VerticalAlignment="Center" Margin="0,0,5,0"/><TextBlock Text="看屏幕"/></StackPanel>
+        </Button>
+        <Button x:Name="MemBtn" Background="{DynamicResource ChatTool}" Style="{StaticResource Chip}" Click="MemoryClick" ToolTip="查看和修改记忆"><StackPanel Orientation="Horizontal"><TextBlock Name="MemoryIcon" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Text="&#xE8B7;" FontSize="13" VerticalAlignment="Center" Margin="0,0,4,0"/><TextBlock Text="记忆"/></StackPanel></Button>
+        <ToggleButton x:Name="Think" Style="{StaticResource ThinkSwitch}" Width="60" Margin="0,0,6,0" Checked="ThinkChanged" Unchecked="ThinkChanged" Content="思考"/>
+        <Button x:Name="GlassButton" Background="{DynamicResource ChatTool}" Click="ToggleGlass" Style="{StaticResource Chip}" Width="34" Padding="0" AutomationProperties.Name="玻璃外观">
+         <Grid Width="18" Height="18">
+          <Ellipse Width="14" Height="14" Stroke="{DynamicResource Ink}" StrokeThickness="1.3" HorizontalAlignment="Left" VerticalAlignment="Bottom"/>
+          <Path Fill="{DynamicResource Ink}" Data="M7,4 A7,7 0 0 0 7,18 Z"/>
+          <Path Fill="{DynamicResource Accent}" Data="M14,0 L15.1,2.9 L18,4 L15.1,5 L14,8 L13,5 L10,4 L13,2.9 Z"/>
+         </Grid>
+        </Button>
+        <Button x:Name="SettingsBtn" Background="{DynamicResource ChatTool}" Style="{StaticResource Chip}" Click="SettingsClick" ToolTip="相处方式、角色卡及后台设置" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Content="&#xE713;"/>
+      </DockPanel>
+    </StackPanel>
+   </Border>
+  </Grid>
+  <Grid x:Name="Overlay" Visibility="Collapsed" Background="{DynamicResource BackdropDim}">
+   <Border Background="{DynamicResource Paper}" BorderThickness="1" BorderBrush="{DynamicResource Edge}" CornerRadius="19" Margin="14" Padding="19,15,14,16">
+    <Grid>
+      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+      <DockPanel Margin="0,0,4,10">
+        <Button DockPanel.Dock="Right" Style="{StaticResource Chip}" Content="返回" Click="Dismiss"/>
+        <TextBlock Name="DialogTitle" FontSize="19" FontWeight="Bold" VerticalAlignment="Center"/>
+      </DockPanel>
+      <ScrollViewer Name="Sheet" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="0,0,9,6">
+         <StackPanel x:Name="Settings">
+          <TextBlock Style="{StaticResource H2}" Text="对话与看屏" Margin="0,5,0,7"/>
+          <DockPanel>
+           <ComboBox Name="ChatDevice" Width="86" Height="32" Margin="0,0,7,0" SelectionChanged="DeviceChanged" AutomationProperties.Name="对话设备"/>
+           <ComboBox Name="Models" Height="32" VerticalContentAlignment="Center" SelectionChanged="ModelChanged" AutomationProperties.Name="对话模型"/>
+          </DockPanel>
+          <TextBlock Style="{StaticResource Desc}" Name="ModelHelp"/>
+          <CheckBox x:Name="Preload" Content="启动时预加载对话模型"/>
+          <TextBlock Style="{StaticResource H2}" Text="角色与人设"/>
+          <DockPanel><Button DockPanel.Dock="Right" Style="{StaticResource Chip}" Content="导入角色卡" Click="ImportClick" Margin="6,0,0,0"/><ComboBox Name="Cards" SelectionChanged="CardChanged" Height="32" VerticalContentAlignment="Center"/></DockPanel>
+          <TextBlock Style="{StaticResource Desc}" Text="支持 JSON 和带角色资料的 PNG。每张卡独立保存对话、记忆和音色。"/>
+          <Button x:Name="EditPersona" HorizontalAlignment="Left" Style="{StaticResource Chip}" Content="编辑人设与开场白" Margin="0,8,0,0" Click="PersonaClick"/>
+          <StackPanel x:Name="Persona" Visibility="Collapsed">
+           <TextBlock Style="{StaticResource Desc}" Text="角色名字"/><TextBox Name="RoleName" MaxLength="24"/>
+           <TextBlock Style="{StaticResource Desc}" Text="身份与经历"/><TextBox Name="RoleBio" MaxLength="980" Height="90" TextWrapping="Wrap" AcceptsReturn="True" VerticalScrollBarVisibility="Auto"/>
+           <TextBlock Style="{StaticResource Desc}" Text="性格与说话习惯"/><TextBox Name="RoleTraits" MaxLength="350" Height="68" TextWrapping="Wrap" AcceptsReturn="True" VerticalScrollBarVisibility="Auto"/>
+           <TextBlock Style="{StaticResource Desc}" Text="你们的相处情境"/><TextBox Name="RoleScene" MaxLength="350" Height="60" TextWrapping="Wrap" AcceptsReturn="True" VerticalScrollBarVisibility="Auto"/>
+           <TextBlock Style="{StaticResource Desc}" Text="开场白"/><TextBox Name="RoleFirst" MaxLength="450" Height="62" TextWrapping="Wrap" AcceptsReturn="True" VerticalScrollBarVisibility="Auto"/>
+           <TextBlock Style="{StaticResource Desc}" Text="示例对话"/><TextBox Name="RoleExamples" MaxLength="800" Height="90" TextWrapping="Wrap" AcceptsReturn="True" VerticalScrollBarVisibility="Auto"/>
+           <Button Style="{StaticResource Chip}" Content="恢复原角色卡内容" Click="ResetPersona" HorizontalAlignment="Left" Margin="0,8,0,0"/>
+          </StackPanel>
+          <TextBlock Style="{StaticResource H2}" Text="语音回复"/>
+          <CheckBox Name="UseSpeech" Content="自动朗读我发消息后收到的回复" Margin="0,2,0,8"/>
+          <ComboBox Name="VoiceDevice" Height="32" Margin="0,0,0,7" SelectionChanged="VoiceChanged" AutomationProperties.Name="语音设备"/>
+          <DockPanel>
+           <Button DockPanel.Dock="Right" Name="PreviewVoice" Style="{StaticResource Chip}" Content="试听" Margin="6,0,0,0" Click="PreviewVoiceClick" Width="61"/>
+           <ComboBox Name="Voices" Height="32" VerticalContentAlignment="Center" SelectionChanged="VoiceChanged"/>
+          </DockPanel>
+          <TextBlock Name="VoiceNote" Style="{StaticResource Desc}" Text="仅在本机播放，不朗读后台主动消息。"/>
+          <Grid Margin="0,9,0,0">
+           <Grid.ColumnDefinitions><ColumnDefinition Width="44"/><ColumnDefinition/><ColumnDefinition Width="53"/></Grid.ColumnDefinitions>
+           <Grid.RowDefinitions><RowDefinition Height="30"/><RowDefinition Height="30"/></Grid.RowDefinitions>
+           <TextBlock VerticalAlignment="Center" Text="音量" FontSize="12"/>
+           <Slider Grid.Column="1" Name="VoiceVolume" Minimum="5" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True" Style="{StaticResource TintSlider}" VerticalAlignment="Center"/>
+           <TextBlock Grid.Column="2" Text="{Binding Value, ElementName=VoiceVolume, StringFormat={}{0:0}%}" VerticalAlignment="Center" HorizontalAlignment="Right"/>
+           <TextBlock Grid.Row="1" VerticalAlignment="Center" Text="语速" FontSize="12"/>
+           <Slider Grid.Row="1" Grid.Column="1" Name="VoiceSpeed" Minimum="0.85" Maximum="1.2" TickFrequency="0.05" IsSnapToTickEnabled="True" Style="{StaticResource TintSlider}" VerticalAlignment="Center"/>
+           <TextBlock Grid.Row="1" Grid.Column="2" Text="{Binding Value, ElementName=VoiceSpeed, StringFormat={}{0:F2}×}" VerticalAlignment="Center" HorizontalAlignment="Right"/>
+          </Grid>
+          <TextBlock Name="SettingError" Foreground="{DynamicResource Danger}" TextWrapping="Wrap" Margin="0,5,0,0"/>
+          <TextBlock Style="{StaticResource H2}" Text="希望她怎么称呼你"/>
+          <TextBox x:Name="Nick" MaxLength="28"/>
+          <TextBlock Style="{StaticResource H2}" Text="相处偏好"/>
+          <TextBox x:Name="Preferences" TextWrapping="Wrap" AcceptsReturn="True" Height="68" MaxLength="300" VerticalScrollBarVisibility="Auto"/>
+          <TextBlock Style="{StaticResource Desc}" Text="比如「我心情低落时，先陪我聊两句。叫我小雨就好。」"/>
+          <TextBlock Style="{StaticResource H2}" Text="回复风格"/>
+          <ComboBox Name="ReplyStyle" Height="32" VerticalContentAlignment="Center"/>
+          <TextBlock Style="{StaticResource H2}" Text="日常陪伴"/>
+          <CheckBox Name="UseMemory" Content="从本地记忆中找回以前聊过的事"/>
+          <CheckBox Name="Proactive" Content="空闲时偶尔给我发消息"/>
+          <TextBlock Style="{StaticResource Desc}" Text="开始聊天后，间隔至少三小时，未回复时不追发。"/>
+          <StackPanel Orientation="Horizontal" Margin="0,8,0,2">
+            <TextBlock Text="免打扰" VerticalAlignment="Center" Margin="0,0,10,0"/>
+            <ComboBox Name="FromHour" Width="77" Height="29" VerticalContentAlignment="Center"/>
+            <TextBlock Text=" 至 " VerticalAlignment="Center"/><ComboBox Name="ToHour" Width="77" Height="29" VerticalContentAlignment="Center"/>
+          </StackPanel>
+          <TextBlock Style="{StaticResource H2}" Text="按需看屏"/>
+          <TextBlock x:Name="ScreenPolicy" Style="{StaticResource Desc}"/>
+          <WrapPanel Margin="0,9,0,0">
+           <Button Name="AutoAccess" Style="{StaticResource Chip}" Click="AccessClick" Content="允许按需看屏"/>
+           <Button Name="DisableAuto" Style="{StaticResource Chip}" Click="DisableAutoClick" Content="关闭自动看屏"/>
+          </WrapPanel>
+          <TextBlock Style="{StaticResource H2}" Text="手动分享与定时陪伴"/>
+          <TextBlock x:Name="EyeHelp" Style="{StaticResource Desc}" Text="默认不读取屏幕。点「看屏幕」或按 Ctrl + Alt + S 框选，确认发送后仅在本机识别。截图不写入聊天库，问答文字保存在本地。"/>
+          <Button x:Name="Accompany" Style="{StaticResource Chip}" HorizontalAlignment="Left" Margin="0,9,0,0" Click="AccompanyClick" Content="开启 30 分钟看屏陪伴"/>
+          <TextBlock Style="{StaticResource H2}" Text="本机运行"/>
+          <TextBlock Style="{StaticResource Desc}" Name="Info"/>
+          <WrapPanel Margin="0,8,0,2">
+            <Button Style="{StaticResource Chip}" Content="重启引擎" Click="RestartClick"/>
+            <Button Style="{StaticResource Chip}" Content="备份聊天与记忆" Click="BackupClick"/>
+            <Button Style="{StaticResource Chip}" Content="退出程序" Click="ExitClick"/>
+          </WrapPanel>
+          <Button Foreground="{DynamicResource Danger}" HorizontalAlignment="Left" Click="ManageHistory" Content="清除记忆 · 选择或清空对话"/>
+         </StackPanel>
+         <StackPanel x:Name="Memories">
+          <Border Margin="0,3,0,7" Padding="12,10" CornerRadius="12" BorderThickness="1" BorderBrush="{DynamicResource SubEdge}" Background="{DynamicResource Note}">
+           <DockPanel>
+            <Button DockPanel.Dock="Right" Content="清除记忆" Click="ManageHistory" Background="{DynamicResource Highlight}" Foreground="{DynamicResource Danger}" VerticalAlignment="Center" Margin="9,0,0,0"/>
+            <StackPanel VerticalAlignment="Center"><TextBlock Text="对话记录" FontWeight="SemiBold"/><TextBlock Style="{StaticResource Desc}" Text="选择消息或清空对话，保留人设。" Margin="0,3,0,0"/></StackPanel>
+           </DockPanel>
+          </Border>
+          <TextBlock Style="{StaticResource Desc}" Text="重要约定和你亲自写下的内容优先使用。移除记忆后，关联对话仍能查看，但不会再送给模型。"/>
+          <TextBlock x:Name="EditLabel" Style="{StaticResource H2}" Text="让她记住一件事"/>
+          <TextBox Name="NewNote" TextWrapping="Wrap" AcceptsReturn="True" MaxLength="280" Height="75" VerticalScrollBarVisibility="Auto"/>
+          <DockPanel Margin="0,7,0,13">
+            <Button Name="SaveNote" DockPanel.Dock="Right" Content="记住" Click="NoteClick" Background="{DynamicResource Highlight}" Foreground="{DynamicResource Accent}"/>
+            <Button Name="CancelEdit" HorizontalAlignment="Left" Content="取消编辑" Click="CancelEditClick" Visibility="Collapsed"/>
+          </DockPanel>
+          <TextBox Name="Search" TextChanged="SearchChanged" ToolTip="按关键词筛选本地记忆"/>
+          <TextBlock Style="{StaticResource Desc}" Text="上方输入关键词搜索 · 显示前 120 条"/>
+          <StackPanel Name="NoteList" Margin="0,9,0,0"/>
+         </StackPanel>
+        </StackPanel>
+      </ScrollViewer>
+      <Grid Grid.Row="1" Grid.RowSpan="2" x:Name="Manager" Visibility="Collapsed" Margin="0,0,5,0">
+       <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+       <TextBlock Name="RemovalInfo" Style="{StaticResource Desc}" Margin="0,0,0,9"/>
+       <Grid Grid.Row="1">
+        <TextBox Name="FilterLogs" TextChanged="FilterMessages" MaxLength="170" Padding="12,9" AutomationProperties.Name="搜索对话"/>
+        <TextBlock Name="FilterHint" Margin="12,0,0,0" IsHitTestVisible="False" VerticalAlignment="Center" Text="搜索对话内容…" Foreground="{DynamicResource Muted}"/>
+       </Grid>
+       <DockPanel Grid.Row="2" Margin="0,9,0,7">
+        <Button Name="SelectPage" DockPanel.Dock="Left" Click="SelectPageClick" Padding="5,6" Foreground="{DynamicResource Accent}" FontSize="12" Content="全选本页"/>
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+          <Button Name="PrevPage" Style="{StaticResource Chip}" Click="PageBack" Content="上一页" FontSize="11" Padding="7,5"/>
+          <Button Name="NextPage" Style="{StaticResource Chip}" Click="PageForward" Content="下一页" FontSize="11" Margin="0" Padding="7,5"/>
+        </StackPanel>
+        <TextBlock Name="PageCount" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource Muted}"/>
+       </DockPanel>
+       <ScrollViewer Name="ManageScroll" Grid.Row="3" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Name="LogRows" Margin="0,0,3,0"/>
+       </ScrollViewer>
+       <Grid Grid.Row="4" Margin="0,12,0,0">
+        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition/></Grid.ColumnDefinitions>
+        <Button x:Name="DeleteHistory" Background="{DynamicResource Tool}" Foreground="{DynamicResource Danger}" Content="清空全部对话" Click="ClearAllClick" Padding="6,10"/>
+        <Button x:Name="DeleteSelection" Grid.Column="2" Background="#A73D65" Foreground="White" Content="删除所选" Click="DeleteSelectedClick" FontWeight="DemiBold" Padding="6,10"/>
+       </Grid>
+      </Grid>
+      <Button x:Name="Apply" Grid.Row="2" Margin="0,12,6,0" Background="#A64070" FontSize="14" Foreground="White" Padding="12,10" Click="ApplyClick" Content="保存设置"/>
+    </Grid>
+   </Border>
+  </Grid>
+  <Grid Name="ConfirmGrid" Background="{DynamicResource BackdropDim}" Visibility="Collapsed" KeyboardNavigation.TabNavigation="Cycle">
+    <Border Margin="25" MaxWidth="390" Background="{DynamicResource Paper}" BorderBrush="{DynamicResource Edge}" BorderThickness="1" CornerRadius="18" VerticalAlignment="Center" Padding="20,19">
+      <StackPanel>
+       <TextBlock x:Name="ConfirmTitle" TextWrapping="Wrap" FontWeight="Bold" FontSize="17" Margin="0,0,0,8"/>
+       <TextBlock x:Name="ConfirmBody" TextWrapping="Wrap" FontSize="13" LineHeight="22" Margin="0,0,0,14"/>
+       <Grid>
+         <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition/></Grid.ColumnDefinitions>
+         <Button x:Name="KeepMessages" Background="{DynamicResource Tool}" Content="取消" Click="CancelDeletion" Padding="6,10"/>
+         <Button x:Name="ConfirmRemoval" Grid.Column="2" Background="#AC365C" Foreground="White" Content="确认删除" Click="PerformDeletion" Padding="6,10"/>
+       </Grid>
+      </StackPanel>
+    </Border>
+  </Grid>
+  <Border x:Name="WindowEdge" IsHitTestVisible="False" CornerRadius="17" BorderThickness="1" BorderBrush="{DynamicResource Rim}"/>
+ </Grid>
+</Window>
