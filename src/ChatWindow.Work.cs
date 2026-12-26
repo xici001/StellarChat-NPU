@@ -49,13 +49,28 @@ internal partial class ChatWindow {
         bool requested=sender==AssistantModeButton;
         if(requested==opt.AssistantMode)return;
         try{
+            // Resolve the folder before exposing tools or switching the task context.
+            string folder=requested?SelectWorkspace(true):null;
             var next=requested?new WorkTasks(opt.Selected):null;
+            StopSpeech(false);
+            if(requested&&watchUntil!=DateTime.MinValue)StopWatch();
             ResetAgent();
             opt.AssistantMode=requested;tasks=next;
-            RefreshModePage();SetStatus();opt.Save();
+            if(requested)SetWorkspace(folder);
+            RefreshModePage();Reload();SetStatus();opt.Save();
         }catch(Exception ex){MessageBox.Show(this,ex.Message,"切换模式");}
     }
+    void NewTaskClick(object s,RoutedEventArgs e){
+        if(!opt.AssistantMode||busy||exiting||Confirming)return;
+        try{
+            db.EndTaskContext();pausedReads=default;lastFolder="";desktopTarget=null;
+            lastTurnUsedTool=false;agentBrowser.Close();StopSpeech(false);
+            Dismiss(null,null);ShowNotice("已开始新任务。之前的记录仍可查看，不再作为任务上下文。");
+            Input.Focus();
+        }catch(Exception){TaskHint("上个任务的上下文未能清除，请稍后重试。");}
+    }
     void RefreshModePage(){
+        CloseLinkEditor();
         DialogTitle.Text=opt.AssistantMode?"助手工作台":"相处模式";
         CompanionPanel.Visibility=opt.AssistantMode?Visibility.Collapsed:Visibility.Visible;
         AssistantPanel.Visibility=opt.AssistantMode?Visibility.Visible:Visibility.Collapsed;
@@ -74,11 +89,23 @@ internal partial class ChatWindow {
         Sheet.ScrollToTop();
     }
     void UpdateWorkMode(){
+        RefreshLinkSummary();
         updatingPolicy=true;
-        WorkPolicy.ItemsSource=AccessLabels;WorkPolicy.SelectedIndex=(int)Permission;
+        WorkPolicy.ItemsSource=QuickPolicy.ItemsSource=AccessLabels;
+        WorkPolicy.SelectedIndex=QuickPolicy.SelectedIndex=(int)Permission;
         updatingPolicy=false;
+        QuickPolicy.Visibility=opt.AssistantMode?Visibility.Visible:Visibility.Collapsed;
+        QuickPolicy.SetResourceReference(ForegroundProperty,FullMode?"Accent":"Ink");
+        Input.Margin=new Thickness(0,0,opt.AssistantMode?185:72,0);
+        Hint.Margin=new Thickness(0,3,Input.Margin.Right,0);
+        if(picture==null&&microphone==null)Hint.Text=ChatHint;
+        Accompany.Visibility=opt.AssistantMode?Visibility.Collapsed:Visibility.Visible;
+        ApiHistory.Content=opt.AssistantMode?"附带当前任务的近期问题和结果（含本地记录）":"附带近期对话和相关记忆（含本地历史）";
+        UseSpeech.Content=opt.AssistantMode?"仅朗读最终汇报，文字随声音显示":"自动朗读回复，文字随声音显示";
+        RefreshSpeech();
         WorkButton.Content=opt.AssistantMode?"助手模式 ▾":"陪伴模式 ▾";
-        WorkButton.ToolTip=opt.AssistantMode?"工作台 · "+AccessLabels[(int)Permission]:"切换模式 · 工作工具已暂停";
+        WorkButton.ToolTip=opt.External.Active!=null?LinkSummary.Text:
+            opt.AssistantMode?"切换模式和打开工作台\n"+opt.WorkFolder:"切换模式 · 配置外部 Agent";
         WorkScope.Text=Permission switch{
             WorkPermission.Workspace=>"工作区内可直接读写。联网、命令、桌面和对外传输需确认。重启恢复每次询问。",
             WorkPermission.Full=>"本次运行免确认。会直接执行已启用的命令、鼠键和扩展，允许跨目录读写、联网及分享工具结果。若已开启按需看屏，本地模型也可免确认读取当前屏幕。重启恢复每次询问。",
@@ -86,12 +113,14 @@ internal partial class ChatWindow {
         };
         WorkScope.SetResourceReference(TextBlock.ForegroundProperty,FullMode?"Accent":"Muted");
         bool has=!string.IsNullOrWhiteSpace(opt.WorkFolder);
-        FolderPath.Text=has?opt.WorkFolder:"给出完整路径后，可单次授权模型调用读取工具。";
+        QuickPolicy.ToolTip="工具权限 · "+WorkScope.Text;
+        FolderPath.Text=has?opt.WorkFolder:"请选择工作目录，或使用默认目录。";
         AllowFiles.IsChecked=has&&opt.WorkFiles;
         AllowCommands.IsChecked=commandGrant;
         AllowWeb.IsChecked=opt.AllowWebTools;
         UpdateDesktopPanel();
-        ForgetFolder.Visibility=has?Visibility.Visible:Visibility.Collapsed;
+        ForgetFolder.ToolTip=DefaultWorkspace;
+        ForgetFolder.IsEnabled=!StringComparer.OrdinalIgnoreCase.Equals(opt.WorkFolder,DefaultWorkspace);
         KnowledgePath.Text=string.IsNullOrEmpty(opt.KnowledgeFolder)?"选一个只读目录，可查文本、Office 和 PDF 资料。":opt.KnowledgeFolder;
         ForgetKnowledge.Visibility=string.IsNullOrEmpty(opt.KnowledgeFolder)?Visibility.Collapsed:Visibility.Visible;
         ExtensionsPath.Text=string.IsNullOrEmpty(opt.ExtensionFolder)?"未启用。选择可信的插件与 MCP 配置目录。":opt.ExtensionFolder;
@@ -101,33 +130,71 @@ internal partial class ChatWindow {
         opt.Save();UpdateWorkMode();SetStatus();
     }
     void PolicyWheel(object sender,MouseWheelEventArgs e){
-        if(WorkPolicy.IsDropDownOpen)return;
+        if(sender is ComboBox combo&&combo.IsDropDownOpen)return;
         // Scrolling the sheet should never change the chosen access level.
         e.Handled=true;
-        Sheet.ScrollToVerticalOffset(Sheet.VerticalOffset-e.Delta*0.65);
+        if(sender==WorkPolicy)Sheet.ScrollToVerticalOffset(Sheet.VerticalOffset-e.Delta*0.65);
     }
     void ChangePolicy(object s,SelectionChangedEventArgs e){
-        if(!opt.AssistantMode||updatingPolicy||WorkPolicy.SelectedIndex<0||busy)return;
-        var mode=(WorkPermission)WorkPolicy.SelectedIndex;
+        if(!opt.AssistantMode||updatingPolicy||s is not ComboBox picker||picker.SelectedIndex<0||busy)return;
+        var mode=(WorkPermission)picker.SelectedIndex;
         fullGrant=mode==WorkPermission.Full;opt.WorkspaceAccess=mode==WorkPermission.Workspace;
         SaveWorkOptions();
     }
-    bool PickFolder(){
-        var picker=new OpenFolderDialog{Title="选择工作区 · 建议使用独立的本地文件夹"};
-        if(picker.ShowDialog(this)!=true)return false;
+    // Paths.Data equals the installation folder normally, and the isolated
+    // diagnostic profile in tests, even when --assets points at an installation.
+    static string DefaultWorkspace=>Paths.D("workspace");
+    static string ResolveWorkspace(string selected){
+        if(string.IsNullOrWhiteSpace(selected)){
+            selected=DefaultWorkspace;
+            Directory.CreateDirectory(selected);
+        }
+        return new Workspace(selected,WorkPermission.Ask).Root;
+    }
+    string SelectWorkspace(bool entering){
+        string choice=null;
+        if(!preview){
+            var picker=new OpenFolderDialog{
+                Title=entering?"选择助手工作目录 · 取消则使用程序目录下的 workspace":"更换工作目录 · 取消则保留当前目录",
+                InitialDirectory=Directory.Exists(opt.WorkFolder)?opt.WorkFolder:Paths.Data
+            };
+            if(picker.ShowDialog(this)==true)choice=picker.FolderName;
+        }
+        if(choice==null&&!entering)return null;
+        return ResolveWorkspace(choice);
+    }
+    void SetWorkspace(string folder){
+        if(!StringComparer.OrdinalIgnoreCase.Equals(opt.WorkFolder,folder)){
+            ResetAgent();opt.WorkFolder=folder;opt.WorkFiles=true;
+        }
+    }
+    void RestoreWorkspace(){
+        if(!opt.AssistantMode)return;
         try{
-            var space=new Workspace(picker.FolderName,WorkPermission.Ask);
-            if(!space.Root.Equals(opt.WorkFolder,StringComparison.OrdinalIgnoreCase)){
-                ResetAgent();opt.WorkFiles=false;opt.WorkFolder=space.Root;
+            bool empty=string.IsNullOrWhiteSpace(opt.WorkFolder);
+            if(!empty&&Directory.Exists(opt.WorkFolder)){
+                opt.WorkFolder=ResolveWorkspace(opt.WorkFolder);return;
             }
-            SaveWorkOptions();return true;
-        }catch(Exception ex){MessageBox.Show(this,ex.Message,"选择工作区");return false;}
+            string folder=IsVisible&&!preview?SelectWorkspace(true):ResolveWorkspace(null);
+            SetWorkspace(folder);opt.Save();
+            if(!empty)ShowNotice("原工作目录不可用，当前工作目录为 "+folder);
+        }catch(Exception ex){
+            opt.WorkFolder="";opt.WorkFiles=false;
+            ShowNotice("工作目录不可用，请在左上角工作台重新选择。"+ex.Message);
+        }
+        UpdateWorkMode();
+    }
+    bool PickFolder(bool useDefault=false){
+        if(!opt.AssistantMode||busy||exiting)return false;
+        try{
+            var folder=useDefault?ResolveWorkspace(null):SelectWorkspace(false);
+            if(folder==null)return false;
+            SetWorkspace(folder);SaveWorkOptions();return true;
+        }catch(Exception ex){if(!preview)MessageBox.Show(this,ex.Message,"选择工作目录");return false;}
     }
     void ChooseFolder(object s,RoutedEventArgs e)=>PickFolder();
-    void ClearFolder(object s,RoutedEventArgs e){
-        ResetAgent();opt.WorkFolder="";opt.WorkFiles=false;SaveWorkOptions();
-    }
-    bool EnsureFolder()=>!string.IsNullOrWhiteSpace(opt.WorkFolder)||PickFolder();
+    void ClearFolder(object s,RoutedEventArgs e)=>PickFolder(true);
+    bool EnsureFolder()=>!string.IsNullOrWhiteSpace(opt.WorkFolder)||PickFolder(true);
     void ToggleFiles(object s,RoutedEventArgs e){
         bool enable=AllowFiles.IsChecked==true;
         opt.WorkFiles=enable&&EnsureFolder();SaveWorkOptions();
@@ -180,18 +247,18 @@ internal partial class ChatWindow {
     string CreateTask(WorkRequest req){
         if(req.Verb=="待办"){
             long id=tasks.Add(new[]{req.Arg})[0];
-            return $"记下啦，#{id}  {req.Arg}。完成后可以告诉我「完成待办 {id}」。";
+            return $"已添加待办 #{id}  {req.Arg}。完成后可以告诉我「完成待办 {id}」。";
         }
         var (title,due,cycle)=WorkSchedule.Parse(req.Arg,DateTime.Now);
         var item=new WorkTask(tasks.Add(new[]{title},due,cycle)[0],title,due,cycle,false,false);
-        return $"好呀，我会在 {item.When} 提醒你。\n#{item.Id}  {item.Title}";
+        return $"已设置提醒，将在 {item.When} 提醒你。\n#{item.Id}  {item.Title}";
     }
     bool CheckDue(){
         if(!opt.AssistantMode||tasks==null)return false;
         try{
             var pending=tasks.Due(DateTime.Now);
             if(pending.Count==0)return false;
-            string message=(string.IsNullOrWhiteSpace(opt.CallMe)?"":opt.CallMe+"，")+"到时间啦。之前说好要提醒你的事，还记得吗？\n"+
+            string message="到期提醒\n"+
                 string.Join("\n",pending.Take(10).Select(t=>$"#{t.Id}  {t.Title}"))+
                 (pending.Count>10?$"\n还有 {pending.Count-10} 项，请看工作台。":"");
             long id=db.CommitWork("",message);Stamp(DateTime.Now);Bubble(message,false,DateTime.Now,false,id);

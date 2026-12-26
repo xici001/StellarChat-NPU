@@ -20,44 +20,102 @@ internal static class WorkSchedule {
         if(int.TryParse(s,out int n))return n;
         const string digits="零一二三四五六七八九";
         s=s.Replace('两','二');
+        if(Regex.IsMatch(s,@"^零[一二三四五六七八九]$"))return digits.IndexOf(s[1]);
+        if(s.Length==1&&s!="十")return digits.IndexOf(s[0]);
+        if(!Regex.IsMatch(s,@"^[一二三四五六七八九]?十[一二三四五六七八九]?$"))return -1;
         int ten=s.IndexOf('十');
-        if(ten<0)return digits.IndexOf(s,StringComparison.Ordinal);
         return (ten==0?1:digits.IndexOf(s[0]))*10+(ten+1==s.Length?0:digits.IndexOf(s[ten+1]));
     }
     const string N=@"[0-9零一二两三四五六七八九十]{1,3}";
-    static readonly Regex Relative=new(@"^(?<n>"+N+@"|半)\s*(?<u>分钟|分|小时|天|秒)(?:钟)?(?:之)?后");
-    static readonly Regex Absolute=new(@"^(?<date>今天|明天|后天|每天|每个工作日|工作日|每周[一二三四五六日天]|周[一二三四五六日天]|\d{4}-\d{1,2}-\d{1,2})?\s*(?<period>早上|上午|中午|下午|傍晚|晚上|今晚|明早|明晚)?\s*(?<h>"+N+@")\s*(?:[:：](?<m>\d{1,2})(?!\d)|[点时](?:钟|(?<half>半)|(?<m>"+N+@")分?)?)");
+    static readonly Regex Relative=new(@"^(?<n>"+N+@"|半)\s*(?:(?:个)?(?<extra>半)?(?<u>小时)|(?<u>分钟|分|天|秒))(?:钟)?(?:之)?后");
+    static readonly Regex Absolute=new(@"^(?<date>今天|明天|后天|每天|每个工作日|工作日|(?:每|下)?周[一二三四五六日天]|\d{4}-\d{1,2}-\d{1,2})?\s*(?<period>早上|上午|中午|下午|傍晚|晚上|今晚|明早|明晚|凌晨)?\s*(?<h>"+N+@")\s*(?:[:：](?<m>\d{1,2})(?!\d)|[点时](?:钟|(?<half>半)|(?<quarter>[一三13])刻|(?<m>"+N+@")分?)?)");
+    static int ClockMinutes(Match match){
+        string p=match.Groups["period"].Value;
+        int h=Numeric(match.Groups["h"].Value),m=match.Groups["half"].Success?30:
+            match.Groups["quarter"].Success?15*Numeric(match.Groups["quarter"].Value):match.Groups["m"].Success?Numeric(match.Groups["m"].Value):0;
+        if(h<0||h>23||m<0||m>59)throw new InvalidOperationException("请核对时间，小时范围是 0 至 23，分钟范围是 0 至 59。");
+        if(p is "晚上" or "明晚" or "今晚"&&h==12)h=24;
+        else if(p is "下午" or "晚上" or "傍晚" or "明晚" or "今晚"&&h<12||p=="中午"&&h<11)h+=12;
+        else if(p is "上午" or "早上" or "明早" or "凌晨"&&h==12)h=0;
+        return h*60+m;
+    }
+    static double Duration(Match match){
+        string raw=match.Groups["n"].Value;
+        double count=raw=="半"?.5:Numeric(raw);
+        if(count<=0||count>999)throw new InvalidOperationException("请给一个有效的提醒间隔。");
+        if(match.Groups["extra"].Success){
+            if(raw=="半")throw new InvalidOperationException("请核对提醒间隔。");
+            count+=.5;
+        }
+        return count;
+    }
+    // Answering an explicit clock arithmetic question never creates a reminder.
+    // No implied start time, dates, time zones or multi-step problems.
+    static readonly Regex OffsetQuestion=new(@"^(?<op>再过|过|加上?|往后推|往前推|提前|减去?)?(?<amount>(?:"+N+@"|半)(?:个半?|半)?(?:小时|分钟|分))(?<after>之后|以后|后|之前|前)?(?:是|会是|到|等于)?(?:几点|什么时间|几时)(?:钟)?[呢呀啊]?[？?！!。，,]*(?:(?:请)?用24小时制(?:的数字)?(?:告诉我|回答|表示)?[。！!]?)?$");
+    internal static string ClockAnswer(string prompt){
+        if(string.IsNullOrWhiteSpace(prompt)||prompt.Length>120||!Regex.IsMatch(prompt,"几点|什么时间|几时"))return null;
+        var text=Regex.Replace(prompt,@"\s+","");
+        text=Regex.Replace(text,@"^(?:如果|假如)?(?:现在(?:时间)?是?|从)?","");
+        var start=Absolute.Match(text);
+        if(!start.Success||start.Groups["date"].Success)return null;
+        var rest=OffsetQuestion.Match(text[start.Length..].TrimStart('，',','));
+        if(!rest.Success)return null;
+        string op=rest.Groups["op"].Value,suffix=rest.Groups["after"].Value;
+        if(op.Length==0&&suffix.Length==0||op.Length>0&&suffix.EndsWith("前"))return null;
+        var span=Relative.Match(rest.Groups["amount"].Value+"后");
+        if(!span.Success)return null;
+        try{
+            bool subtract=op is "提前" or "往前推" or "减" or "减去"||suffix.EndsWith("前");
+            double delta=Duration(span)*(span.Groups["u"].Value=="小时"?60:1);
+            if(delta!=Math.Floor(delta)||delta>1440)return null;
+            int total=ClockMinutes(start)%1440+(int)delta*(subtract?-1:1);
+            string day=total<0?"前一天":total>=1440?"次日":"";
+            int result=(total+1440)%1440;
+            return $"{day}{result/60:00}:{result%60:00}";
+        }catch(InvalidOperationException){return null;}
+    }
+    // Only isolated, unambiguous clock math goes through this check. Never send
+    // an unverified time to the voice queue or write it to the conversation.
+    internal static string CheckedAnswer(string reply,string expected){
+        if(expected==null)return reply;
+        var digits=Regex.Matches(reply,@"(?<!\d)(?<hour>\d{1,2})\s*[:：]\s*(?<minute>\d{2})(?!\d)");
+        string day=expected[..^5];
+        bool consistentDay=day==""?!Regex.IsMatch(reply,"昨天|前一天|明天|次日|第二天|翌日|隔天|跨天"):reply.Contains(day);
+        if(digits.Count==1&&consistentDay&&!Regex.IsMatch(reply,@"[0-9零一二两三四五六七八九十]\s*点")){
+            string value=digits[0].Groups["hour"].Value.PadLeft(2,'0')+":"+digits[0].Groups["minute"].Value;
+            if(value==expected[^5..])return reply;
+        }
+        return "算下来是"+(day==""?" ":day+" ")+expected[^5..]+"。";
+    }
     internal static (string Title,DateTime Due,Repeat Cycle) Parse(string request, DateTime now){
         string text=Regex.Replace(request.Trim(),@"^(?:请|帮我|麻烦你|能不能|可以)?(?:帮我)?(?:在)?(?:设个提醒|设一个提醒|提醒我|提醒|叫我)?[：:，,\s]*","");
+        text=Regex.Replace(text,@"^((?:每|下)?)星期(?=[一二三四五六日天])","$1周");
         var match=Relative.Match(text);
         DateTime due;
         Repeat repeat=Repeat.Once;
         if(match.Success){
-            string raw=match.Groups["n"].Value;
-            double count=raw=="半"?.5:Numeric(raw);
-            if(count<=0||count>999)throw new InvalidOperationException("请给一个有效的提醒间隔。");
+            double count=Duration(match);
             due=match.Groups["u"].Value switch{"小时"=>now.AddHours(count),"天"=>now.AddDays(count),"秒"=>now.AddSeconds(count),_=>now.AddMinutes(count)};
         }else{
             match=Absolute.Match(text);
             if(!match.Success)throw new InvalidOperationException("要什么时候提醒你呢？试试「明天上午九点提醒我交周报」或「/提醒 30分钟后 休息」。");
             string d=match.Groups["date"].Value,p=match.Groups["period"].Value;
-            int h=Numeric(match.Groups["h"].Value),m=match.Groups["half"].Success?30:match.Groups["m"].Success?Numeric(match.Groups["m"].Value):0;
-            if(h<0||h>23||m<0||m>59)throw new InvalidOperationException("请核对时间，小时范围是 0 至 23，分钟范围是 0 至 59。");
-            if(p is "下午" or "晚上" or "傍晚" or "明晚" or "今晚"&&h<12||p=="中午"&&h<11)h+=12;
-            if(p is "上午" or "早上" or "明早"&&h==12)h=0;
+            int minutes=ClockMinutes(match);
             var day=now.Date;
             if(d.Contains('-')){
                 if(!DateTime.TryParseExact(d,"yyyy-M-d",System.Globalization.CultureInfo.InvariantCulture,System.Globalization.DateTimeStyles.None,out day))
                     throw new InvalidOperationException("日期无效，请用年-月-日。");
             }else if(d.Contains("周")){
                 int weekday="日一二三四五六".IndexOf(d[^1]=='天'?'日':d[^1]);
-                day=day.AddDays((weekday+7-(int)day.DayOfWeek)%7);
+                // “下周” always means the following Monday–Sunday calendar week.
+                day=d.StartsWith("下")?day.AddDays(7-((int)day.DayOfWeek+6)%7+(weekday+6)%7):
+                    day.AddDays((weekday+7-(int)day.DayOfWeek)%7);
                 if(d.StartsWith("每"))repeat=Repeat.Weekly;
             }else if(d=="明天"||p is "明早" or "明晚")day=day.AddDays(1);
             else if(d=="后天")day=day.AddDays(2);
             else if(d=="每天")repeat=Repeat.Daily;
             else if(d.EndsWith("工作日"))repeat=Repeat.Workdays;
-            due=day.AddHours(h).AddMinutes(m);
+            due=day.AddMinutes(minutes);
             if(repeat==Repeat.Workdays&&due.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday)due=Next(due,repeat,now);
             if(due<=now){
                 if(d.Contains('-')||d=="今天"||p=="今晚")throw new InvalidOperationException("这个时间已经过了，请换一个未来时间。");

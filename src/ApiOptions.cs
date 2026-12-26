@@ -13,10 +13,11 @@ internal sealed class ApiOptions {
     public bool ShareHistory {get;set;}
     public bool AllowImage {get;set;}
     internal bool HasKey=>!string.IsNullOrEmpty(ProtectedKey);
-    internal static Uri Endpoint(string input){
+    internal static Uri Endpoint(string input,bool exact=false){
         if(!Uri.TryCreate(input?.Trim(),UriKind.Absolute,out var uri)||uri.UserInfo!=""||uri.Query!=""||uri.Fragment!=""||
            (uri.Scheme!=Uri.UriSchemeHttps&&!(uri.Scheme==Uri.UriSchemeHttp&&uri.IsLoopback)))
             throw new InvalidOperationException("请填 HTTPS 地址，本机回环地址可用 HTTP。不要在地址中填写密钥或查询参数。");
+        if(exact)return uri;
         string path=uri.AbsolutePath.TrimEnd('/');
         if(path.Length==0)path="/v1";
         if(!path.EndsWith("/chat/completions",StringComparison.OrdinalIgnoreCase))path+="/chat/completions";
@@ -24,10 +25,10 @@ internal sealed class ApiOptions {
     }
     // Bind the saved credential to this Windows user and this exact endpoint.
     static byte[] Entropy(string url)=>Encoding.UTF8.GetBytes("StellarChat.ChatCompletions\n"+url);
-    internal ApiOptions Create(string address,string model,string key,bool clear,bool stream,bool history,bool image){
-        string url=Endpoint(address).AbsoluteUri;
+    internal ApiOptions Create(string address,string model,string key,bool clear,bool stream,bool history,bool image,bool exact=false){
+        string url=Endpoint(address,exact).AbsoluteUri;
         model=model.Trim();key=key.Trim();
-        if(model.Length==0||model.Any(char.IsControl))throw new InvalidOperationException("请输入接口提供的模型 ID。");
+        if(!exact&&model.Length==0||model.Any(char.IsControl))throw new InvalidOperationException("请输入接口提供的模型 ID。");
         if(key.Any(c=>c<'!'||c>'~'))throw new InvalidOperationException("密钥包含空格或无效字符，请检查。");
         if(clear&&key!="")throw new InvalidOperationException("更换密钥时请取消勾选清除密钥。");
         if(!clear&&HasKey&&url!=Address&&key.Length==0)

@@ -29,7 +29,7 @@ internal partial class ChatWindow {
         Paint(MicrophoneButton);
         if(orb!=null)Paint(orb.MicrophoneButton);
         if(picture==null){
-            Hint.Text=hint.Length==0?"想对"+card.Name+"说点什么…":hint;
+            Hint.Text=hint.Length==0?ChatHint:hint;
             if(orb!=null)orb.Prompt.Text=hint.Length==0?"说点什么…":hint;
         }
     }

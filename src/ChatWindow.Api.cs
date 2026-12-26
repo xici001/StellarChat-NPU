@@ -31,7 +31,7 @@ internal partial class ChatWindow {
         RestartEngine.IsEnabled=AutoAccess.IsEnabled=DisableAuto.IsEnabled=Accompany.IsEnabled=!api&&!UsingApi;
         EyeHelp.Text=api?"API 只支持手动分享。手动发送的截图及 OCR 文字会一并发给支持视觉的模型。完全权限下不再确认。":
             "点「看屏幕」"+(hot?"或按 Ctrl + Alt + S":"")+"框选，确认后仅在本机识别。限时看屏需单独开启。";
-        if(api)ScreenPolicy.Text="API 模式不自动取图。切回本地后可按需授权。";
+        if(api)ScreenPolicy.Text="API 模式不自动取图。开启发图后可在助手模式点名查看窗口，发给远程服务前会询问。";
         else if(!UsingApi)UpdateToolAppearance();
         else ScreenPolicy.Text="切回本地并保存后，可重新授权。";
         ApiResult.Text="发送一条测试消息，不带个人资料。";

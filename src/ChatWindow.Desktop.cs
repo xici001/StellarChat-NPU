@@ -5,6 +5,7 @@ using Microsoft.Win32;
 namespace Aemeath;
 internal partial class ChatWindow {
     const string BindHelp="工作台 · 请在「桌面操作」中允许目标软件，或用「/选择软件 记事本」申请授权。";
+    const string WindowNotFound="工作台 · 未找到对应的普通窗口。请打开并还原软件，或在「桌面操作」选择它。";
     readonly Dictionary<string,string> allowedApps=new(StringComparer.OrdinalIgnoreCase);
     bool allowAppRequests=true;
     bool CanRequestApp=>opt.AssistantMode&&!FullMode&&allowAppRequests;
@@ -48,7 +49,7 @@ internal partial class ChatWindow {
             row.Children.Add(choose);GrantedList.Children.Add(row);
         }
         GrantButton.IsEnabled=DesktopPicker.SelectedItem!=null;
-        DesktopHint.Text=$"已允许 {allowedApps.Count} 个软件，仅本次运行有效。"+
+        DesktopHint.Text=$"仅打开或按要求截图无需鼠键授权。已允许操作 {allowedApps.Count} 个软件，本次运行有效。"+
             (FullMode?"完全权限下只操作列表内的软件，不弹窗。":allowAppRequests?"新软件需先获得你的授权。":"只操作列表内的软件。")+
             "会占用实际鼠键，按 Esc 停止。";
     }
@@ -141,7 +142,7 @@ internal partial class ChatWindow {
         if(hits.Length==1)return hits[0];
         var preferred=hits.FirstOrDefault(t=>t.SameInstance(current));
         if(preferred!=null)return preferred;
-        failure=hits.Length==0?"工作台 · 未找到对应的普通窗口。请打开并还原软件，或在「桌面操作」选择它。":
+        failure=hits.Length==0?WindowNotFound:
             "工作台 · 找到多个窗口，请先在「桌面操作」选定一个，或用「/选择软件 软件名 | 窗口标题关键词」。";
         return null;
     }

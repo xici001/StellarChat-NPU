@@ -180,15 +180,23 @@
       </Border>
     </StackPanel>
     </Grid>
-    <StackPanel x:Name="SlimTitle" Effect="{DynamicResource TextHalo}" HorizontalAlignment="Left" Orientation="Horizontal" Margin="16,0,0,0" VerticalAlignment="Center" Visibility="Collapsed" IsHitTestVisible="False">
+    <Button Name="WorkButton" Click="WorkClick" AutomationProperties.Name="切换模式和打开工作台" Content="陪伴模式 ▾"
+            HorizontalAlignment="Left" VerticalAlignment="Top" Margin="106,14,0,0" Padding="8,3" Height="27"
+            Background="{DynamicResource Pill}" BorderThickness="1" BorderBrush="{DynamicResource SubEdge}" FontSize="12" FontWeight="SemiBold"/>
+    <StackPanel x:Name="SlimTitle" Effect="{DynamicResource TextHalo}" HorizontalAlignment="Left" Orientation="Horizontal" Margin="16,0,0,0" VerticalAlignment="Center" Visibility="Collapsed">
      <Ellipse Width="37" Height="37" Stroke="#DFFFFFFF" StrokeThickness="1.1">
       <Ellipse.Fill><ImageBrush x:Name="SmallFace" Stretch="UniformToFill"/></Ellipse.Fill>
      </Ellipse>
      <StackPanel Margin="9,0,0,0" VerticalAlignment="Center" Effect="{DynamicResource TextHalo}">
-      <TextBlock FontSize="16" FontWeight="Bold" MaxWidth="112" TextTrimming="CharacterEllipsis" HorizontalAlignment="Left" Text="{Binding Text, ElementName=TitleName}"/>
+      <StackPanel Orientation="Horizontal">
+       <TextBlock Name="SlimName" FontSize="16" FontWeight="Bold" MaxWidth="112" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Text="{Binding Text, ElementName=TitleName}"/>
+       <Button Name="SlimMode" Click="WorkClick" AutomationProperties.Name="切换模式和打开工作台" Content="{Binding Content, ElementName=WorkButton}"
+               ToolTip="{Binding ToolTip, ElementName=WorkButton}" FontSize="12" FontWeight="SemiBold" Padding="7,1" Height="24" Margin="7,0,0,0"
+               BorderThickness="1" BorderBrush="{DynamicResource Edge}" Background="{DynamicResource Pill}"/>
+      </StackPanel>
       <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
        <Ellipse Fill="{Binding Fill, ElementName=Dot}" Width="7" Height="7" Margin="0,0,5,0"/>
-       <TextBlock FontSize="11" Text="{Binding Text, ElementName=State}" Foreground="{DynamicResource Ink}"/>
+       <TextBlock Name="SlimState" FontSize="11" Text="{Binding Text, ElementName=State}" ToolTip="{Binding Text, ElementName=State}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Ink}"/>
       </StackPanel>
      </StackPanel>
     </StackPanel>
@@ -202,7 +210,7 @@
       </Button>
       <Button Style="{StaticResource Glyph}" x:Name="Pin" ToolTip="窗口置顶" Content="&#xE718;" Click="PinClick"/>
       <Button x:Name="OrbButton" Style="{StaticResource Glyph}" Width="72" ToolTip="缩为悬浮球 · Ctrl + M" Click="OrbClick">
-       <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8A0;" FontSize="12" VerticalAlignment="Center"/><TextBlock Text="悬浮球" FontSize="12" FontFamily="Microsoft YaHei UI" Margin="4,0,0,0" VerticalAlignment="Center"/></StackPanel>
+       <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8A0;" FontSize="12" VerticalAlignment="Center"/><TextBlock Name="OrbCaption" Text="悬浮球" FontSize="12" FontFamily="Microsoft YaHei UI" Margin="4,0,0,0" VerticalAlignment="Center"/></StackPanel>
       </Button>
       <Button Style="{StaticResource Glyph}" ToolTip="最小化" Content="&#xE921;" Click="MinClick"/>
       <Button Style="{StaticResource Glyph}" ToolTip="收至系统托盘，右键托盘图标可退出" Content="&#xE8BB;" Click="TrayClick"/>
@@ -239,7 +247,8 @@
       <Grid Margin="3,1,2,10" MinHeight="44" Effect="{DynamicResource TextHalo}">
         <Button x:Name="SpeakButton" HorizontalAlignment="Right" VerticalAlignment="Top" Width="31" Height="30" Padding="0" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="16" Click="VoiceClick" AutomationProperties.Name="语音回复"/>
         <Button x:Name="MicrophoneButton" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,0,34,0" Width="31" Height="30" Padding="0" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="16" Click="MicrophoneClick" AutomationProperties.Name="麦克风输入"/>
-        <Button x:Name="WorkButton" Content="陪伴模式 ▾" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,0,68,0" Height="30" Width="78" Padding="4,0" FontSize="12" Click="WorkClick" AutomationProperties.Name="切换模式和打开工作台"/>
+        <ComboBox Name="QuickPolicy" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,0,68,0" Width="111" Height="30" FontSize="12"
+                  Visibility="Collapsed" PreviewMouseWheel="PolicyWheel" SelectionChanged="ChangePolicy" AutomationProperties.Name="工具权限"/>
         <TextBlock Name="Hint" Effect="{DynamicResource TextHalo}" Text="想对她说点什么…" Foreground="{DynamicResource Hint}" Margin="0,3,151,0" IsHitTestVisible="False" FontSize="14" TextTrimming="CharacterEllipsis"/>
         <TextBox x:Name="Input" Margin="0,0,151,0" Padding="0,3" VerticalScrollBarVisibility="Auto" PreviewKeyDown="InputKey" TextChanged="InputChanged" BorderThickness="0" Background="Transparent" TextWrapping="Wrap" AcceptsReturn="True" MaxHeight="108" MaxLength="1150" FontSize="14"/>
       </Grid>
@@ -281,6 +290,57 @@
             <Button Name="AssistantModeButton" Height="34" Content="助手模式" Click="SelectChatMode"/>
            </UniformGrid>
           </Border>
+          <Border Background="{DynamicResource Tool}" CornerRadius="12" Padding="12,10" Margin="0,12,0,0">
+           <StackPanel>
+            <DockPanel>
+             <Button Name="LinkEdit" DockPanel.Dock="Right" Style="{StaticResource Chip}" Margin="8,0,0,0" Content="配置" Click="ToggleLinkEditor"/>
+             <Button Name="LinkOff" DockPanel.Dock="Right" Style="{StaticResource Chip}" Content="停用" Click="DisableLink" Visibility="Collapsed"/>
+             <TextBlock Text="外部 Agent" FontWeight="SemiBold" FontSize="15" VerticalAlignment="Center"/>
+            </DockPanel>
+            <TextBlock Name="LinkSummary" Style="{StaticResource Desc}" TextWrapping="Wrap"/>
+            <StackPanel Name="LinkEditor" Visibility="Collapsed" Margin="0,10,0,0">
+             <TextBlock Style="{StaticResource Desc}" Text="选择连接或新建"/>
+             <ComboBox Name="LinkPicker" Height="32" PreviewMouseWheel="PolicyWheel" SelectionChanged="PickLink" AutomationProperties.Name="已保存的 Agent"/>
+             <TextBlock Style="{StaticResource Desc}" Text="连接名称"/>
+             <TextBox Name="LinkName" MaxLength="32" AutomationProperties.Name="连接名称"/>
+             <TextBlock Style="{StaticResource Desc}" Text="接入方式"/>
+             <ComboBox Name="LinkType" Height="32" PreviewMouseWheel="PolicyWheel" SelectionChanged="ChangeLinkType" AutomationProperties.Name="接入方式"/>
+             <TextBlock Name="LinkHelp" Style="{StaticResource Desc}" TextWrapping="Wrap" Margin="0,7,0,8"/>
+             <StackPanel Name="LinkHttp">
+              <TextBlock Style="{StaticResource Desc}" Text="服务地址"/>
+              <TextBox Name="LinkAddress" MaxLength="1024" AutomationProperties.Name="Agent 服务地址"/>
+              <StackPanel Name="LinkChat">
+               <TextBlock Style="{StaticResource Desc}" Text="模型或 Agent ID"/>
+               <TextBox Name="LinkModel" MaxLength="256" AutomationProperties.Name="Agent ID"/>
+              </StackPanel>
+              <TextBlock Name="LinkKeyHint" Style="{StaticResource Desc}" Text="API Key（选填）"/>
+              <Border Background="{DynamicResource Paper}" CornerRadius="8" Padding="9,8">
+               <PasswordBox Name="LinkKey" MaxLength="4096" AutomationProperties.Name="Agent 密钥" Background="Transparent" Foreground="{DynamicResource Ink}" CaretBrush="{DynamicResource Accent}" BorderThickness="0"/>
+              </Border>
+              <CheckBox Name="LinkClearKey" Margin="0,7,0,0" Content="保存时清除该连接的密钥"/>
+             </StackPanel>
+             <StackPanel Name="LinkLocal">
+              <DockPanel><Button DockPanel.Dock="Right" Style="{StaticResource Chip}" Content="浏览" Click="BrowseLinkProgram"/>
+               <TextBlock Style="{StaticResource Desc}" Text="Agent 程序 (.exe)"/></DockPanel>
+              <TextBox Name="LinkProgram" MaxLength="1024" AutomationProperties.Name="Agent 程序"/>
+              <TextBlock Style="{StaticResource Desc}" Text="固定启动参数，每行一个。请勿填写密钥。"/>
+              <TextBox Name="LinkArgs" MinHeight="54" MaxHeight="115" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" TextWrapping="Wrap" MaxLength="3000" AutomationProperties.Name="启动参数"/>
+              <DockPanel><Button DockPanel.Dock="Right" Style="{StaticResource Chip}" Content="选择" Click="BrowseLinkFolder"/>
+               <TextBlock Style="{StaticResource Desc}" Text="工作目录（留空使用默认目录）"/></DockPanel>
+              <TextBox Name="LinkFolder" MaxLength="1024" AutomationProperties.Name="Agent 工作目录"/>
+             </StackPanel>
+             <TextBlock Style="{StaticResource Desc}" Text="转交方式" Margin="0,12,0,4"/>
+             <ComboBox Name="LinkMode" Height="32" PreviewMouseWheel="PolicyWheel" AutomationProperties.Name="转交方式"/>
+             <TextBlock Style="{StaticResource Desc}" TextWrapping="Wrap" Text="自动识别会把明确的任务直接交给所选 Agent。只发送任务文字，不附带陪伴记忆、截图或其他聊天。外部程序按自身权限运行，工作目录不限制其访问范围。"/>
+             <TextBlock Name="LinkNote" Style="{StaticResource Desc}" TextWrapping="Wrap" Foreground="{DynamicResource Accent}"/>
+             <WrapPanel Margin="0,8,0,0">
+              <Button Style="{StaticResource Chip}" Background="#A64070" Foreground="White" Padding="14,7" Content="保存并应用" Click="SaveLink"/>
+              <Button Style="{StaticResource Chip}" Content="检查配置" Click="CheckLink" Margin="6,0,0,0"/>
+              <Button Name="LinkRemove" Style="{StaticResource Chip}" Content="删除" Margin="6,0,0,0" Click="DeleteLink"/>
+             </WrapPanel>
+            </StackPanel>
+           </StackPanel>
+          </Border>
           <StackPanel Name="CompanionPanel" Margin="3,15,3,0">
            <TextBlock Name="CompanionTitle" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
            <TextBlock Style="{StaticResource Desc}" Text="聊天、记忆、朗读、麦克风和按需看屏沿用你的设置。切换模式不会改变角色或对话。"/>
@@ -289,12 +349,33 @@
             <Button Style="{StaticResource Chip}" Content="相处设置" Click="SettingsClick"/>
             <Button Style="{StaticResource Chip}" Content="管理记忆" Click="MemoryClick"/>
            </WrapPanel>
-           <TextBlock Style="{StaticResource H2}" Text="工作工具已暂停"/>
-           <TextBlock Style="{StaticResource Desc}" Text="这里不会执行工作任务、操作鼠键、访问网页或调用扩展。已有清单和工具设置会保留，切回助手模式后补提醒。"/>
+           <TextBlock Style="{StaticResource H2}" Text="内置工作工具已暂停"/>
+           <TextBlock Style="{StaticResource Desc}" Text="陪伴模式可以单独接入外部 Agent。小星自身的工作工具、待办和提醒留在助手模式。"/>
            <TextBlock Style="{StaticResource H2}" Text="需要一起做事时"/>
            <TextBlock Style="{StaticResource Desc}" Text="选上方「助手模式」打开工作台。可以查资料、写文件、运行命令和操作指定窗口。联网和本机工具按需授权。"/>
           </StackPanel>
           <StackPanel Name="AssistantPanel" Margin="0,12,0,0" Visibility="Collapsed">
+          <Border Background="{DynamicResource Tool}" CornerRadius="12" Padding="12,10" Margin="0,0,0,12">
+           <StackPanel>
+            <DockPanel>
+             <Button Style="{StaticResource Chip}" DockPanel.Dock="Right" Content="选择文件夹" Click="ChooseFolder" Margin="4,0,0,0"/>
+             <Button Name="ForgetFolder" Style="{StaticResource Chip}" DockPanel.Dock="Right" Content="使用默认" Click="ClearFolder" Margin="4,0,0,0"/>
+             <TextBlock VerticalAlignment="Center" FontWeight="SemiBold" Text="工作目录"/>
+            </DockPanel>
+            <TextBlock Name="FolderPath" Style="{StaticResource Desc}" TextWrapping="Wrap"/>
+            <CheckBox Margin="0,9,0,0" Name="AllowFiles" Content="启用内置文件工具" Click="ToggleFiles"/>
+            <CheckBox Margin="0,9,0,0" Name="AllowCommands" Content="允许在工作区运行 PowerShell（本次）" Click="ToggleCommands"/>
+            <TextBlock Style="{StaticResource Desc}" Text="PowerShell 从工作目录启动，可访问目录外的文件和网络。除完全权限外，执行前都会询问。"/>
+           </StackPanel>
+          </Border>
+          <TextBlock FontWeight="SemiBold" Margin="2,0,0,7" Text="工具权限"/>
+          <ComboBox Name="WorkPolicy" Height="32" PreviewMouseWheel="PolicyWheel" SelectionChanged="ChangePolicy" AutomationProperties.Name="工具权限"/>
+          <TextBlock Style="{StaticResource Desc}" Name="WorkScope" Margin="0,5,0,12"/>
+          <DockPanel Margin="2,0,0,12">
+           <Button DockPanel.Dock="Right" Style="{StaticResource Chip}" Content="新任务" VerticalAlignment="Center" Margin="10,0,0,0"
+                   ToolTip="从空白上下文开始，保留聊天记录和待办" Click="NewTaskClick"/>
+           <TextBlock Style="{StaticResource Desc}" Text="直接描述目标。任务结束后可展开工作流程，开启朗读时汇报文字随声音显示。"/>
+          </DockPanel>
           <Border Background="{DynamicResource Tool}" CornerRadius="13" Padding="13,11">
            <StackPanel>
             <DockPanel>
@@ -312,19 +393,8 @@
            </StackPanel>
           </Border>
           <TextBlock Style="{StaticResource Desc}" Text="仅当前角色运行时提醒。可收进托盘，退出后下次打开补提醒。"/>
-          <TextBlock Style="{StaticResource H2}" Text="工具权限"/>
-          <ComboBox Name="WorkPolicy" Height="32" PreviewMouseWheel="PolicyWheel" SelectionChanged="ChangePolicy" AutomationProperties.Name="工具权限"/>
-          <TextBlock Style="{StaticResource Desc}" Name="WorkScope"/>
-          <DockPanel Margin="0,14,0,0">
-           <Button Style="{StaticResource Chip}" DockPanel.Dock="Right" Content="选择文件夹" Click="ChooseFolder"/>
-           <Button Name="ForgetFolder" Style="{StaticResource Chip}" DockPanel.Dock="Right" Content="移除" Click="ClearFolder"/>
-           <TextBlock VerticalAlignment="Center" FontWeight="SemiBold" Text="工作区"/>
-          </DockPanel>
-          <TextBlock Name="FolderPath" Style="{StaticResource Desc}"/>
-          <CheckBox Margin="0,9,0,0" Name="AllowFiles" Content="启用内置文件工具" Click="ToggleFiles"/>
-          <CheckBox Margin="0,9,0,0" Name="AllowCommands" Content="允许在工作区运行 PowerShell（本次）" Click="ToggleCommands"/>
           <CheckBox Margin="0,9,0,0" Name="AllowWeb" Content="启用联网搜索、网页读取和后台浏览" Click="ToggleWeb"/>
-          <TextBlock Style="{StaticResource Desc}" Text="命令可访问工作区之外的资源。后台网页使用独立的临时浏览环境。"/>
+          <TextBlock Style="{StaticResource Desc}" Text="后台网页使用独立的临时浏览环境。"/>
           <Border Background="{DynamicResource Tool}" CornerRadius="12" Margin="0,15,0,0" Padding="13,10">
            <StackPanel>
             <DockPanel>
@@ -431,8 +501,8 @@
               <CheckBox Name="ClearSecret" Content="保存时清除已存密钥" Visibility="Collapsed"/>
               <CheckBox Name="ApiStream" Content="流式接收回复" Margin="0,10,0,2"/>
               <CheckBox Name="ApiHistory" Content="附带近期对话和相关记忆（含本地历史）"/>
-              <CheckBox Name="ApiImages" Content="允许向 API 手动发图（完全权限下免确认）"/>
-              <TextBlock Style="{StaticResource Desc}" Text="此接口会收到角色设定、称呼、偏好和本次消息（含语音转写）。自动看屏、定时陪伴和后台主动消息将暂停。调用可能计费。"/>
+              <CheckBox Name="ApiImages" Content="允许向 API 发送手选图片和指定窗口截图"/>
+              <TextBlock Style="{StaticResource Desc}" Text="API 会收到本次消息和语音转写。陪伴模式会发送人设，助手模式会发送工具说明及获准共享的结果。自动看屏与主动消息暂停。调用可能计费。"/>
               <DockPanel Margin="0,3,0,0">
                 <Button Name="TestApi" Style="{StaticResource Chip}" Click="TestApiClick" Content="测试连接" Margin="0,0,8,0" VerticalAlignment="Top"/>
                 <TextBlock Name="ApiResult" Style="{StaticResource Desc}" Text="发送一条测试消息，不带个人资料。"/>

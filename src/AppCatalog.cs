@@ -11,6 +11,14 @@ internal sealed class AppCatalog {
         if(s.EndsWith(".exe",StringComparison.OrdinalIgnoreCase))s=s[..^4];
         return Regex.Replace(s,@"\s+","").ToUpperInvariant();
     }
+    static readonly string[] Browsers={"chrome","msedge","firefox"};
+    internal static string BrowserName(string raw){
+        string key=Regex.Replace(Normalize(raw),@"^(?:我的|我常用的|我电脑里的|我电脑上的|我这台电脑上的|本机的|这台电脑的)","");
+        foreach(string exe in Browsers)
+            if(DesktopTools.Aliases(exe).Any(n=>Normalize(n)==key))return DesktopTools.AppName(exe);
+        return null;
+    }
+    internal static string AppKey(string name)=>Normalize(BrowserName(name)??name);
     internal static bool LocalExe(string file){
         try{
             if(string.IsNullOrWhiteSpace(file)||!Path.IsPathFullyQualified(file)||file.StartsWith(@"\\")||
@@ -53,6 +61,18 @@ internal sealed class AppCatalog {
                 }
             }
         }catch(Exception){}finally{if(shell!=null&&Marshal.IsComObject(shell))Marshal.FinalReleaseComObject(shell);}
+        // App Paths contains executable locations, not a command line. Ignore
+        // any entry which points at a different executable or passes arguments.
+        foreach(string exe in Browsers)
+        foreach(var hive in new[]{Microsoft.Win32.Registry.LocalMachine,Microsoft.Win32.Registry.CurrentUser}){
+            try{
+                using var key=hive.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\"+exe+".exe");
+                if(key?.GetValue("") is not string value)continue;
+                string file=value.Trim().Trim('"');
+                if(LocalExe(file)&&PathsEqual.Equals(Path.GetFileName(file),exe+".exe"))
+                    result.Add(DesktopTools.AppName(exe),Path.GetFullPath(file));
+            }catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or System.Security.SecurityException){}
+        }
         return result;
     }
     // A user can select the visible launcher window instead of adding its shortcut.
@@ -73,7 +93,7 @@ internal sealed class AppCatalog {
         return fallback;
     }
     internal bool Matches(string file,string label,string requested){
-        string key=Normalize(requested),stem=Path.GetFileNameWithoutExtension(file);
+        string key=AppKey(requested),stem=Path.GetFileNameWithoutExtension(file);
         if(key.Length==0)return false;
         if(key==Normalize(label)||key==Normalize(stem)||key==Normalize(Label(file,label)))return true;
         if(DesktopTools.Aliases(stem).Any(n=>Normalize(n)==key))return true;
@@ -83,6 +103,9 @@ internal sealed class AppCatalog {
     internal string[] Resolve(string name,Dictionary<string,string> granted,bool allowRequest){
         string[] known=granted.Where(p=>Matches(p.Key,p.Value,name)).Select(p=>p.Key).ToArray();
         if(known.Length>0||!allowRequest||Generic(name))return known;
-        return labels.Where(p=>p.Value.Any(n=>Normalize(n)==Normalize(name))).Select(p=>p.Key).ToArray();
+        string browser=BrowserName(name);
+        return labels.Where(p=>browser==null?p.Value.Any(n=>Normalize(n)==Normalize(name)):
+            Browsers.Any(exe=>PathsEqual.Equals(exe+".exe",Path.GetFileName(p.Key))&&DesktopTools.AppName(exe)==browser))
+            .Select(p=>p.Key).ToArray();
     }
 }

@@ -34,7 +34,7 @@ internal static partial class DesktopTools {
         return Valid(target)&&GetForegroundWindow()==target.Handle;
     }
     internal sealed record StartButton(string Name,int X,int Y,DesktopFrame Frame);
-    internal static bool IsStartLabel(string name)=>AppCatalog.Normalize(name) is "进入游戏" or "启动游戏" or "开始游戏" or "运行游戏" or "PLAY" or "STARTGAME" or "LAUNCHGAME";
+    internal static bool IsStartLabel(string name)=>Regex.Replace(name??"",@"\s+","").ToUpperInvariant() is "进入游戏" or "启动游戏" or "开始游戏" or "运行游戏" or "PLAY" or "STARTGAME" or "LAUNCHGAME";
     internal static StartButton OnlyStart(DesktopFrame frame){
         var matches=frame.Controls.Where(c=>c.Type=="Button"&&IsStartLabel(c.Name)).ToArray();
         return matches.Length==1?new(matches[0].Name,matches[0].X,matches[0].Y,frame):null;

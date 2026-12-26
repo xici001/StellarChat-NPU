@@ -110,11 +110,11 @@ internal partial class ChatWindow:Window {
         Cover.Source=builtIn?ImageFor(Paths.R(@"assets\portrait.png"),1110):original;
         Cover.Width=builtIn?610:205;Cover.Height=builtIn?605:205;
         Canvas.SetTop(Cover,builtIn?-57:0);Canvas.SetLeft(Cover,builtIn?-145:63);
-        Hint.Text="想对"+card.Name+"说点什么…";
+        Hint.Text=ChatHint;
         Reload();SetStatus();
     }
     async Task Start(){
-        if(started)return;started=true;clock.Start();
+        if(started)return;started=true;RestoreWorkspace();clock.Start();
         if(UsingApi||!opt.Preload&&!preview){SetStatus();return;}
         try{await engine.Ready(life.Token);SetStatus();}catch(Exception e){if(!exiting){ShowNotice(e.Message);SetStatus();}}
     }
@@ -197,13 +197,31 @@ internal partial class ChatWindow:Window {
     }
     void ExitApp(){
         if(exiting)return;
-        CancelProbe();
-        CancelMicrophone();
-        exiting=true;clock.Stop();saveSkin.Stop();life.Cancel();sending?.Cancel();picture=null;ResetAgent();
-        if(hot)UnregisterHotKey(hwnd,504);
-        try{SavePos();opt.Save();}catch{}
-        if(tray!=null){tray.Visible=false;tray.Dispose();tray=null;}
-        CloseOrb();speech.Dispose();engine.Dispose();vectors.Dispose();sysIcon?.Dispose();
-        Application.Current.Shutdown();
+        exiting=true;
+        // Once restore is disabled, a failed cleanup must not leave the instance lock held.
+        static void Cleanup(string name,Action release){
+            try{release();}
+            catch(Exception error){Paths.Log($"退出清理失败 · {name} · {error}");}
+        }
+        try{
+            Cleanup("定时器",()=>{clock.Stop();saveSkin.Stop();});
+            Cleanup("连接测试",CancelProbe);
+            Cleanup("麦克风",()=>CancelMicrophone());
+            Cleanup("后台任务",()=>life.Cancel());
+            Cleanup("当前请求",()=>sending?.Cancel());
+            picture=null;
+            Cleanup("助手工具",ResetAgent);
+            if(hot)Cleanup("快捷键",()=>UnregisterHotKey(hwnd,504));
+            Cleanup("窗口位置",SavePos);
+            Cleanup("设置",()=>opt.Save());
+            Cleanup("托盘",()=>{tray?.Dispose();tray=null;});
+            Cleanup("悬浮球",CloseOrb);
+            Cleanup("语音",()=>speech.Dispose());
+            Cleanup("模型",()=>engine.Dispose());
+            Cleanup("语义检索",()=>vectors.Dispose());
+            Cleanup("图标",()=>sysIcon?.Dispose());
+        }finally{
+            Application.Current.Shutdown();
+        }
     }
 }

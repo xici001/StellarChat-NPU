@@ -46,6 +46,7 @@ internal static class Paths {
 }
 internal sealed class Options {
     public bool AssistantMode {get;set;}
+    public AgentLinks External {get;set;}=new();
     public string WorkFolder {get;set;}="";
     public bool WorkFiles {get;set;}
     public string KnowledgeFolder {get;set;}="";
@@ -75,6 +76,7 @@ internal sealed class Options {
     public bool Reach {get;set;}=true;
     public bool OfferScreenTool {get;set;}=true;
     public bool Thinking {get;set;}
+    public bool AssistantApiThinking {get;set;}
     public int QuietFrom {get;set;}=23;
     public int QuietTo {get;set;}=9;
     public bool Remember {get;set;}=true;

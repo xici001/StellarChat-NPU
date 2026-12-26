@@ -147,8 +147,15 @@ internal partial class OrbWindow:Window {
         var face=new System.Windows.Shapes.Ellipse{Width=22,Height=22,VerticalAlignment=VerticalAlignment.Top,
             HorizontalAlignment=mine?HorizontalAlignment.Right:HorizontalAlignment.Left,Fill=new ImageBrush(host.Face(mine)){Stretch=Stretch.UniformToFill}};
         RenderOptions.SetBitmapScalingMode(face,BitmapScalingMode.HighQuality);
-        line.Margin=mine?new Thickness(0,0,28,0):new Thickness(28,0,0,0);
-        var row=new Grid();row.Children.Add(face);row.Children.Add(line);
+        var message=new StackPanel{Margin=mine?new Thickness(0,0,28,0):new Thickness(28,0,0,0)};
+        if(!mine)message.Children.Add(ChatWindow.WorkflowBlock(source));
+        message.Children.Add(line);
+        if(!mine&&ReportView.Enabled(source)){
+            var report=new ReportView(source,line);
+            report.SizeChanged+=(_,_)=>Tail(false);
+            message.Children.Add(report);
+        }
+        var row=new Grid();row.Children.Add(face);row.Children.Add(message);
         var box=new Border{Child=row,Tag=line,Padding=new Thickness(1,1,1,3),Margin=mine?new Thickness(14,0,0,1):new Thickness(0,0,4,1)};
         box.SetResourceReference(EffectProperty,"TextHalo");
         line.SizeChanged+=(_,_)=>Tail(false);

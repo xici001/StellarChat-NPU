@@ -6,6 +6,7 @@ runtime-*/
 speech-input/
 config/
 memory/
+/workspace/
 backup/
 logs/
 cache/

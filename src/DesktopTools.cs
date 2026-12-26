@@ -45,7 +45,9 @@ internal static partial class DesktopTools {
     [DllImport("dwmapi.dll")]static extern int DwmGetWindowAttribute(nint h,int attribute,out int value,int length);
     internal static string[] Aliases(string name)=>name.ToLowerInvariant() switch{
         "notepad"=>["记事本","Windows 记事本"],"mspaint"=>["画图","Paint"],"calculatorapp" or "calculator"=>["计算器","calc"],
-        "msedge"=>["Edge","微软浏览器","Microsoft Edge"],"chrome"=>["Chrome","谷歌浏览器"],"firefox"=>["Firefox","火狐浏览器","火狐"],
+        "msedge"=>["Edge","微软浏览器","Microsoft Edge","Edge浏览器","微软Edge浏览器"],
+        "chrome"=>["Chrome","谷歌浏览器","Google Chrome","Google浏览器","Chrome浏览器","Google Chrome浏览器","谷歌Chrome","谷歌Chrome浏览器"],
+        "firefox"=>["Firefox","火狐浏览器","火狐","Mozilla Firefox","Firefox浏览器"],
         "code"=>["VS Code","Visual Studio Code","vscode"],"explorer"=>["文件资源管理器","资源管理器"],
         "excel"=>["Excel","表格"],"winword"=>["Word"],"powerpnt"=>["PowerPoint","PPT"],
         "wechat" or "weixin"=>["微信","WeChat"],"notepad++"=>["Notepad++"],_=>[]
@@ -79,6 +81,7 @@ internal static partial class DesktopTools {
         EnumWindows((h,_)=>{var item=Identify(h,false,includeMinimized);if(item!=null)result.Add(item);return result.Count<120;},0);
         return result;
     }
+    internal static bool Restored(DesktopTarget target)=>!IsIconic(target.Handle)&&Valid(target);
     internal static bool Valid(DesktopTarget target)=>target!=null&&target.SameInstance(Identify(target.Handle));
     static DesktopFrame Frame(DesktopTarget target){
         var current=Identify(target.Handle);

@@ -8,6 +8,7 @@ using System.Windows.Threading;
 namespace Aemeath;
 internal partial class ChatWindow {
     void Panel(bool settings){
+        LinkKey.Clear();
         CancelMicrophone();
         if(InManager)LeaveManager();
         Main.IsEnabled=false;
@@ -21,7 +22,7 @@ internal partial class ChatWindow {
         if(Confirming){CancelDeletion(null,null);return;}
         if(InManager){LeaveManager();return;}
         if(previewing)StopSpeech(false);
-        pendingAvatars.Clear();CancelProbe();ApiSecret.Clear();
+        pendingAvatars.Clear();CancelProbe();ApiSecret.Clear();LinkKey.Clear();
         Overlay.Visibility=Visibility.Collapsed;Main.IsEnabled=true;Input.Focus();
     }
     void ListCards(string selected){

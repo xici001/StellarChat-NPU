@@ -40,7 +40,7 @@ internal partial class ChatWindow {
         ScreenPolicy.Text=HasScreenGrant?"已允许本次运行按需查看"+permittedDisplay.Value.Label+"。换角色或退出后需重新授权。":
             opt.OfferScreenTool&&FullMode?"完全权限下，本地模型可以在收到消息后直接查看一帧当前屏幕。可随时关闭。":
             opt.OfferScreenTool?"发消息时由本地模型判断是否需要画面，首次读取前会询问。每条消息最多一帧，不在空闲时调用。":"自动看屏已关闭。仍可手动分享画面。";
-        if(UsingApi||Provider.SelectedIndex==1)ScreenPolicy.Text="API 模式不自动看屏。";
+        if(UsingApi||Provider.SelectedIndex==1)ScreenPolicy.Text="API 模式不自动取图。开启发图后可在助手模式点名查看窗口，发给远程服务前会询问。";
         AutoAccess.Content=HasScreenGrant||FullMode&&opt.OfferScreenTool?"停止授权":"允许按需看屏";
         DisableAuto.Visibility=opt.OfferScreenTool&&!HasScreenGrant&&!FullMode?Visibility.Visible:Visibility.Collapsed;
         orb?.RenderScreenStatus(HasScreenGrant,readingScreen,ScreenHint);

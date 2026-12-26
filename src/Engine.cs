@@ -164,7 +164,7 @@ internal sealed partial class Engine:IDisposable {
         if(i>=0&&"<think>".StartsWith(content[i..],StringComparison.OrdinalIgnoreCase))content=content[..i];
         return content.Trim();
     }
-    public async Task<string> Send(List<Line> messages, Action<string> stream, CancellationToken cancel, bool image=false,int limit=230,bool precise=false,bool think=false){
+    public async Task<string> Send(List<Line> messages, Action<string> stream, CancellationToken cancel, bool image=false,int limit=230,bool precise=false,bool think=false,bool assistant=false){
         await Ready(cancel);
         if(testingPort==0 && (proc==null||proc.HasExited))throw new InvalidOperationException("引擎已退出，请重新发送。");
         using var linked=CancellationTokenSource.CreateLinkedTokenSource(cancel);
@@ -173,7 +173,9 @@ internal sealed partial class Engine:IDisposable {
         ReceivedReasoning=ContinuedAnswer=false;Tps=0;First=0;
         if(think && messages.Count>0 && messages[0].role=="system"){
             messages=new List<Line>(messages);
-            messages[0]=new Line("system",messages[0].content+"\n优先解决对方刚问的问题。计算时先列式并核对单位，倾诉时先理解对方此刻的心情。简短思考，不复述设定。最终只发送自然的聊天回复。");
+            messages[0]=new Line("system",messages[0].content+(assistant?
+                "\n简短核对目标、证据和工具参数，严格遵循要求的输出格式，不输出思考过程。":
+                "\n优先解决对方刚问的问题。计算时先列式并核对单位，倾诉时先理解对方此刻的心情。简短思考，不复述设定。最终只发送自然的聊天回复。"));
         }
         var body=new {model=Model,messages,stream=true,stream_options=new{include_usage=true},think,chat_template_kwargs=new{enable_thinking=think},
             max_tokens=limit+(think?1664:0),temperature=think?1.0:precise?0.24:image?0.48:0.76,

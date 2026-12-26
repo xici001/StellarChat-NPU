@@ -60,6 +60,7 @@ internal partial class ChatWindow {
             check(CompanionPanel.IsVisible&&!AssistantPanel.IsVisible,"companion default hides work controls");
             SelectChatMode(AssistantModeButton,null);UpdateLayout();
             check(WorkPage.IsVisible&&AssistantPanel.IsVisible&&WorkPolicy.Items.Count==3&&Options.Load().AssistantMode,"work mode accessible and persisted");
+            check(commandGrant&&AllowCommands.IsChecked==true&&opt.WorkFiles&&opt.WorkFolder==DefaultWorkspace&&Directory.Exists(opt.WorkFolder),"assistant creates a separate default folder and enables PowerShell");
             WorkPolicy.SelectedIndex=2;
             check(Permission==WorkPermission.Full&&WorkPolicy.SelectedIndex==2&&Review("test")&&FullMode,"full mode accepts enabled tools without dialogs");
             AllowWeb.IsChecked=true;ToggleWeb(null,null);
@@ -73,6 +74,7 @@ internal partial class ChatWindow {
             WorkPolicy.SelectedIndex=0;
             WorkEntry.Text="明早九点提醒我交周报";AddWork(null,null);
             check(tasks.List().Any(t=>t.Title=="交周报"&&t.Due?.Hour==9),"work panel create reminder");
+            AllowFiles.IsChecked=false;ToggleFiles(null,null);
             Dismiss(null,null);
             await Talk("/写入 禁止.txt | x",null,false);
             check(db.Recent().Last().Reply.Contains("已关闭"),"work files require opt-in");
@@ -135,6 +137,7 @@ internal partial class ChatWindow {
             await VerifyReadTools(check,fake,root);
             await VerifyDesktopPlanner(check,fake);
             await VerifyLaunch(check,fake);
+            fake.RejectTools=true; // Verify structured fallback for APIs without function support.
             fake.Steps.Enqueue("""{"Verb":"目录","Arg":"."}""");
             fake.Steps.Enqueue("""{"Verb":"读取","Arg":"test.md"}""");
             fake.Steps.Enqueue("""{"Verb":"答复","Arg":"material-9817"}""");
@@ -144,6 +147,6 @@ internal partial class ChatWindow {
             fake.Steps.Enqueue("""{"Verb":"读取","Arg":"test.md"}""");
             result=await RunAgent(new("工作","核对材料编号"),new TextBlock(),life.Token,(_,_)=>false);
             check(result.Contains(NoShare)&&!result.Contains("material-9817")&&!fake.Body.Contains("material-9817")&&!fake.Body.Contains("api-work-"),"declined sharing leaves file contents and workspace path local");
-        }finally{fullGrant=opt.AssistantMode=opt.WorkFiles=opt.WorkspaceAccess=false;tasks=null;opt.WorkFolder="";UpdateWorkMode();}
+        }finally{fake.RejectTools=false;fullGrant=opt.AssistantMode=opt.WorkFiles=opt.WorkspaceAccess=false;tasks=null;opt.WorkFolder="";UpdateWorkMode();}
     }
 }

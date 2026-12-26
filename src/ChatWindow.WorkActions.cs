@@ -1,7 +1,7 @@
 using System.Windows.Controls;
 namespace Aemeath;
 internal partial class ChatWindow {
-    const string WorkHelp="在输入框旁点「助手模式」打开工作台，可设置权限、工作区和提醒。\n"+
+    const string WorkHelp="点击左上角「助手模式」打开工作台，可设置工作目录和提醒。在输入框旁切换工具权限。\n"+
         "/今日　/待办 核对图纸　/完成 1\n/提醒 工作日九点 看日程\n/计划 准备项目评审\n"+
         "/找文件 *.docx　/搜索 交付时间\n/读取 会议.docx　/整理 会议.docx | 列出分工\n"+
         "/写入 便签.md | 正文\n/替换 便签.md | 原文 | 新文字\n/报告 周报.docx | 本周进度.txt\n/工作 用一句话描述需求\n/目录 文件夹路径\n"+
@@ -17,7 +17,7 @@ internal partial class ChatWindow {
         bubble.Text=status??(UsingApi?"正在等待 API 回复…":"正在用本地模型整理…");
         orb?.Tail(false);
         var lines=new List<Line>{new("system",system),new("user",input)};
-        string result=await Reply(lines,null,token,false,limit,true,false,bubble);
+        string result=await Reply(lines,null,token,false,limit,true,ThinkEnabled,bubble);
         token.ThrowIfCancellationRequested();
         result=Regex.Replace(result.Trim(),@"(?s)<think>.*?</think>","").Trim();
         if(result.Length==0)throw new InvalidOperationException("没有收到有效正文。");
@@ -28,7 +28,9 @@ internal partial class ChatWindow {
         if(!opt.AssistantMode||tasks==null)return "陪伴模式已暂停工作工具。";
         try{
             if(!proposed)bubble.Text="正在处理…";
-            if(request.Verb is "工作" or "电脑"){
+            if(request.WindowView)return proposed?NotGranted:await ViewNamedWindow(request,question??request.Arg,bubble,token);
+            if(!proposed&&request.Verb=="问答")return await AssistantText(request.Arg,bubble,token);
+            if(request.Verb is "工作" or "电脑" or "助手"){
                 if(proposed||request.Arg=="")return WorkHelp;
                 return await RunAgent(request,bubble,token,Review);
             }
@@ -36,8 +38,13 @@ internal partial class ChatWindow {
             token.ThrowIfCancellationRequested();
             if(verb=="工作台")return WorkHelp;
             if((!proposed&&request.Query)||verb is "整理" or "报告")
-                return await RunQuery(request,question??("/"+verb+" "+arg),bubble,token,Review);
-            if(request.Launch)return proposed?NotGranted:await RunLaunch(request,question,bubble,token);
+                return await RunQuery(request,question??("/"+verb+" "+arg),bubble,token,Review,trace:true);
+            if(request.Launch){
+                if(proposed)return NotGranted;
+                bool opened=false;
+                string result=await RunLaunch(request,question,bubble,token,opened:_=>opened=true);
+                return opened?"已调用  ·  "+request.Verb+"\n\n"+result:result;
+            }
             if(request.Desktop){
                 try{return await RunDesktop(request,proposed,token);}
                 catch(Exception ex) when(ex is not OperationCanceledException){
@@ -50,7 +57,7 @@ internal partial class ChatWindow {
             if(verb=="今日"||verb=="待办"&&arg.Length==0){
                 if(!AllowAction("查看当前角色的待办清单"))return NotGranted;
                 var open=tasks.List();
-                if(open.Count==0)return "清单都划掉啦。现在有空歇一会儿，或者和我说说今天过得怎么样。";
+                if(open.Count==0)return "当前没有未完成的待办。";
                 var today=open.Where(t=>t.Due?.Date<=DateTime.Today).ToArray();
                 var other=open.Except(today).ToArray();
                 string section(string label,WorkTask[] items)=>items.Length==0?"":"\n\n"+label+"\n"+string.Join("\n",items.Take(10).Select(t=>t.Label))+
@@ -72,7 +79,7 @@ internal partial class ChatWindow {
                 string desc=what+"\n"+item.Label;
                 if(action=="删除"?!Review(desc,"从清单中删除？"):!AllowAction(desc))return NotGranted;
                 if(!tasks.Change(id,action,verb=="稍后"?DateTime.Now.AddMinutes(10):null))return "这条待办已变更。";
-                return verb=="完成"?"又完成一件啦。辛苦了！\n"+item.Title:"已安排"+what+"  ·  "+item.Title;
+                return verb=="完成"?"已完成待办。\n"+item.Title:"已安排"+what+"  ·  "+item.Title;
             }
             if(verb=="计划"){
                 if(!AllowAction("将目标"+ModelLocation+"拆成待办，预览后再决定是否加入清单。\n"+arg,UsingApi))return NotGranted;
@@ -83,7 +90,7 @@ internal partial class ChatWindow {
                 string steps=string.Join("\n",items.Select((t,i)=>$"{i+1}. {t}"));
                 if(!Review(steps+"\n\n要把这些步骤加入待办吗？","计划预览"))return "先留一份计划草稿，清单没有变动。\n"+steps;
                 var ids=tasks.Add(items);
-                return "拆好啦。我们先从第一步开始吧。\n"+string.Join("\n",items.Select((t,i)=>$"#{ids[i]}  {t}"));
+                return "已将计划加入待办。\n"+string.Join("\n",items.Select((t,i)=>$"#{ids[i]}  {t}"));
             }
             if(!opt.WorkFiles)return "内置文件工具已关闭。请在工作台选择专用文件夹并勾选「启用内置文件工具」。";
             var space=new Workspace(opt.WorkFolder,Permission);

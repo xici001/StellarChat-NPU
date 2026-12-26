@@ -67,6 +67,7 @@ internal partial class ChatWindow {
                 Log($"{label} · seconds {time:F2} · CPU {cpu:F2}% · first visible {engine.First:F2}s · reasoning {engine.ReceivedReasoning} · continued {engine.ContinuedAnswer} · answer {record.Reply}");
                 Check(!record.Reply.Contains("<think>")&&record.Reply==visible&&db.MessageCount()==2&&record.User==q&&record.Reply.Length>0,"single final response and matching saved turn");
                 Check(think==engine.ReceivedReasoning,"expected reasoning mode");
+                Check(Regex.IsMatch(record.Reply,@"(?<!\d)19\s*[:：]\s*45(?!\d)"),"correct clock calculation in "+label+" mode");
                 if(think)DrawTestWindow("think-orb-complete",1,orb.Root);
             }
             await Measure(false);

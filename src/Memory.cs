@@ -61,7 +61,7 @@ internal sealed class Semantic:IDisposable {
 
 internal readonly record struct MessageKey(long Turn,bool Mine);
 internal record LoggedMessage(MessageKey Key,DateTime At,string Body,bool Image);
-internal record Turn(long Id, DateTime At, string User, string Reply, bool Image);
+internal record Turn(long Id, DateTime At, string User, string Reply, bool Image,bool Work=false);
 internal record Memo(long Id, DateTime At,string Text,bool Pinned);
 internal sealed class Journal {
     readonly string conn,profile;
@@ -79,16 +79,18 @@ internal sealed class Journal {
         using var c=Open();using var q=Q(c,@"PRAGMA journal_mode=WAL;
         CREATE TABLE IF NOT EXISTS turns(id INTEGER PRIMARY KEY,profile TEXT NOT NULL,ts INTEGER NOT NULL,usr TEXT NOT NULL,reply TEXT NOT NULL,img INTEGER DEFAULT 0,omit INTEGER DEFAULT 0);
         CREATE INDEX IF NOT EXISTS turnsbyprofile ON turns(profile,id);
+        CREATE TABLE IF NOT EXISTS paused_work(profile TEXT PRIMARY KEY,first_turn INTEGER NOT NULL,last_turn INTEGER NOT NULL,
+            folder TEXT NOT NULL,endpoint TEXT NOT NULL,steps TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS notes(id INTEGER PRIMARY KEY,profile TEXT NOT NULL,ts INTEGER NOT NULL,text TEXT NOT NULL,vec BLOB,pin INTEGER DEFAULT 0,turn INTEGER);
         CREATE INDEX IF NOT EXISTS notesbyprofile ON notes(profile,id);
         CREATE TABLE IF NOT EXISTS state(profile TEXT PRIMARY KEY,mood TEXT,ts INTEGER);");q.ExecuteNonQuery();
     }
     static DateTime Dt(long ticks)=>new(ticks,DateTimeKind.Local);
-    public List<Turn> Recent(int n=40,bool model=false,long before=long.MaxValue){
+    public List<Turn> Recent(int n=40,bool model=false,long before=long.MaxValue,bool assistant=false){
         using var c=Open();
-        using var q=Q(c,"SELECT id,ts,usr,reply,img FROM turns WHERE profile=$p AND id<$before "+(model?"AND omit=0 ":"")+"ORDER BY id DESC LIMIT $n",("before",before),("n",n));
+        using var q=Q(c,"SELECT id,ts,usr,reply,img,omit FROM turns WHERE profile=$p AND id<$before "+(assistant?"AND omit=2 AND usr<>'' AND reply<>'' AND img=0 ":model?"AND omit=0 ":"")+"ORDER BY id DESC LIMIT $n",("before",before),("n",n));
         using var r=q.ExecuteReader();List<Turn> a=new();
-        while(r.Read())a.Add(new(r.GetInt64(0),Dt(r.GetInt64(1)),r.GetString(2),r.GetString(3),r.GetInt32(4)!=0));
+        while(r.Read())a.Add(new(r.GetInt64(0),Dt(r.GetInt64(1)),r.GetString(2),r.GetString(3),r.GetInt32(4)!=0,r.GetInt32(5)!=0));
         a.Reverse();return a;
     }
     public List<Memo> Notes(string search=""){
@@ -145,7 +147,9 @@ internal sealed class Journal {
                 pick.Parameters["$mine"].Value=entry.Mine?1:0;
                 pick.ExecuteNonQuery();
             }
-            using var q=Q(c,@"DELETE FROM state WHERE profile=$p AND
+            using var q=Q(c,@"DELETE FROM paused_work WHERE profile=$p AND EXISTS
+                 (SELECT 1 FROM picked WHERE id BETWEEN first_turn AND last_turn);
+              DELETE FROM state WHERE profile=$p AND
                  (SELECT max(id) FROM turns WHERE profile=$p) IN (SELECT id FROM picked);
               DELETE FROM notes WHERE profile=$p AND turn IN (SELECT id FROM picked WHERE mine=1);
               UPDATE turns SET usr='',img=0,omit=1 WHERE profile=$p AND id IN (SELECT id FROM picked WHERE mine=1);
@@ -155,17 +159,23 @@ internal sealed class Journal {
         }
         using var flush=Q(c,"PRAGMA wal_checkpoint(TRUNCATE);");flush.ExecuteNonQuery();
     }
+    public void EndTaskContext(){
+        using var c=Open();
+        using var q=Q(c,"BEGIN; DELETE FROM paused_work WHERE profile=$p; UPDATE turns SET omit=1 WHERE profile=$p AND omit=2; COMMIT;");
+        q.ExecuteNonQuery();
+    }
     public void ClearConversation(){
         using var c=Open();
         using var q=Q(c,@"PRAGMA secure_delete=ON; BEGIN IMMEDIATE;
             DELETE FROM notes WHERE profile=$p AND turn IS NOT NULL;
+            DELETE FROM paused_work WHERE profile=$p;
             DELETE FROM turns WHERE profile=$p;
             DELETE FROM state WHERE profile=$p;
             COMMIT; PRAGMA wal_checkpoint(TRUNCATE);");
         q.ExecuteNonQuery();
     }
     public void Wipe(){
-        using var c=Open();using var q=Q(c,@"PRAGMA secure_delete=ON; BEGIN;DELETE FROM turns WHERE profile=$p; DELETE FROM notes WHERE profile=$p;DELETE FROM state WHERE profile=$p;COMMIT;PRAGMA wal_checkpoint(TRUNCATE);");
+        using var c=Open();using var q=Q(c,@"PRAGMA secure_delete=ON; BEGIN;DELETE FROM paused_work WHERE profile=$p;DELETE FROM turns WHERE profile=$p; DELETE FROM notes WHERE profile=$p;DELETE FROM state WHERE profile=$p;COMMIT;PRAGMA wal_checkpoint(TRUNCATE);");
         q.ExecuteNonQuery();
     }
     public void Backup(string target){
@@ -184,11 +194,37 @@ internal sealed class Journal {
         return DateTime.Now.Hour is >=23 or <6?"安静、亲近":"轻松，带点俏皮";
     }
     static bool Significant(string t)=>Regex.IsMatch(t,"记住|记一下|记着|别忘|叫我|我叫|我(很|比较|最|特别|不)?喜欢|生日|过敏|约好|说好了|纪念日|我养|我家|我讨厌|我打算|我明天|下周|明天要|我习惯|偏好|我爱吃|我的名字");
-    public long CommitWork(string user,string answer){
+    // 0 = companion context, 1 = display only, 2 = assistant context.
+    public PausedWork Paused(){
         using var c=Open();
-        using var q=Q(c,@"INSERT INTO turns(profile,ts,usr,reply,img,omit) VALUES($p,$ts,$u,$r,0,1);
-            SELECT last_insert_rowid();",("ts",DateTime.Now.Ticks),("u",user),("r",answer));
-        return Convert.ToInt64(q.ExecuteScalar());
+        using var q=Q(c,@"SELECT w.first_turn,w.last_turn,t.usr,w.folder,w.endpoint,w.steps
+            FROM paused_work w JOIN turns t ON t.id=w.first_turn AND t.profile=w.profile
+            JOIN turns last ON last.id=w.last_turn AND last.profile=w.profile
+            WHERE w.profile=$p AND t.usr<>'' AND t.reply<>'' AND last.usr<>'' AND last.reply<>''");
+        using var r=q.ExecuteReader();
+        if(!r.Read())return null;
+        return new(r.GetInt64(0),r.GetInt64(1),r.GetString(2),r.GetString(3),r.GetString(4),
+            JsonSerializer.Deserialize<WorkMark[]>(r.GetString(5)));
+    }
+    // A stop and its visible turn must be durable together. Reference the original
+    // message instead of keeping a second copy of the user's request.
+    public long CommitWork(string user,string answer,bool assistant=false,bool picture=false,PausedWork pause=null,long finished=0){
+        using var c=Open();
+        using var tx=c.BeginTransaction();
+        using var q=Q(c,@"INSERT INTO turns(profile,ts,usr,reply,img,omit) VALUES($p,$ts,$u,$r,$img,$scope);
+            SELECT last_insert_rowid();",("ts",DateTime.Now.Ticks),("u",user),("r",answer),("img",picture?1:0),("scope",assistant?2:1));
+        q.Transaction=tx;
+        long id=Convert.ToInt64(q.ExecuteScalar());
+        if(pause!=null){
+            using var save=Q(c,@"INSERT OR REPLACE INTO paused_work(profile,first_turn,last_turn,folder,endpoint,steps)
+                VALUES($p,$first,$id,$folder,$endpoint,$steps)",("first",pause.First==0?id:pause.First),("id",id),
+                ("folder",pause.Folder),("endpoint",pause.Endpoint),("steps",JsonSerializer.Serialize(pause.Steps)));
+            save.Transaction=tx;save.ExecuteNonQuery();
+        }else if(finished!=0){
+            using var clear=Q(c,"DELETE FROM paused_work WHERE profile=$p AND last_turn=$id",("id",finished));
+            clear.Transaction=tx;clear.ExecuteNonQuery();
+        }
+        tx.Commit();return id;
     }
     public long Commit(string user,string answer,bool picture,bool remember,string mood){
         var ticks=DateTime.Now.Ticks;
@@ -267,7 +303,9 @@ internal sealed class Journal {
             }
         }
         if(!proactive&&Regex.IsMatch(prompt,"提醒我|帮我提醒|定时|闹钟|待办|工作台|委托|帮我.{0,12}(文件|报告|命令)"))
-            sys+=options.AssistantMode
+            sys+=options.External?.Active!=null
+                ?"\n本轮是陪伴聊天，没有实际执行操作。不要声称任务已完成。需要明确转交时可以提示用户输入 /agent 加任务内容。"
+                :options.AssistantMode
                 ?"\n本轮没有执行工作工具。不要声称已设置提醒、写入文件或完成操作。需要实际办理时，请简短提示对方在工作台添加，或发送「/提醒 30分钟后 休息」「/待办 事项」「/工作 具体需求」等指令。"
                 :"\n当前是陪伴模式，没有工作工具。自然聊天即可，不要声称已设置提醒或完成操作。对方明确需要执行任务时，可提示切换到助手模式。";
         if(list.Count<3&&card.First.Length>0)
@@ -278,6 +316,8 @@ internal sealed class Journal {
         }
         if(image==null&&!proactive&&Regex.IsMatch(prompt,"记住|记一下|记好|别忘"))
             sys+="\n对方正告诉你一件需要记住的事。请轻轻确认关键细节，最多两小句，不要转移话题，不增加新情节。";
+        if(image==null&&!proactive&&WorkSchedule.ClockAnswer(prompt) is string answerTime)
+            sys+="\n【本轮时间计算】本地已经精确计算，答案为 "+answerTime+"。直接保留这个时间，用简短自然的语气回答，不重新估算。";
         var lines=new List<Line>{new("system",sys)};
         lines.AddRange(past);
         if(!proactive&&image==null&&Regex.IsMatch(prompt,"别.{0,4}(分析|建议|说教|教|讲道理|解决)|不(想|用|要).{0,4}(建议|教|分析|办法|解决)|只想(说|倾诉|吐槽|抱)"))

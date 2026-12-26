@@ -5,10 +5,13 @@ internal partial class ChatWindow {
     // An isolated transport for --sync-test. No credentials or traffic leave the test process.
     sealed class ApiFixture:HttpMessageHandler {
         internal int Requests;
+        internal int PauseAt;
+        internal TaskCompletionSource Paused=new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal string Body="";
         internal Queue<string> Steps=new();
         internal Queue<(string name,string arguments)> Calls=new();
-        internal bool RejectTools;
+        internal Queue<(string name,string arguments)[]> Batches=new();
+        internal bool RejectTools,RejectThinking;
         internal string Plan="";
         internal bool Auth;
         internal HttpStatusCode Status=HttpStatusCode.OK;
@@ -16,28 +19,53 @@ internal partial class ChatWindow {
             token.ThrowIfCancellationRequested();Requests++;
             Auth=request.Headers.Authorization?.Parameter=="fixture-only";
             Body=await request.Content.ReadAsStringAsync(token);
+            if(Requests==PauseAt){
+                Paused.TrySetResult();
+                await Task.Delay(TimeSpan.FromSeconds(10),token);
+                throw new TimeoutException("fixture did not receive stop");
+            }
             using var data=JsonDocument.Parse(Body);
             var root=data.RootElement;
             if(request.RequestUri.AbsoluteUri!="https://chat.example.invalid/v1/chat/completions"||
-               root.GetProperty("model").GetString()!="test-model"||request.Method!=HttpMethod.Post)
+               root.GetProperty("model").GetString() is not ("test-model" or "qwen-test")||request.Method!=HttpMethod.Post)
                 throw new Exception("wrong endpoint or model");
+            if(RejectThinking&&root.TryGetProperty("chat_template_kwargs",out _))
+                return new HttpResponseMessage(HttpStatusCode.BadRequest){Content=new StringContent("unknown field: chat_template_kwargs")};
             if(root.TryGetProperty("tools",out var tools)){
                 Plan=Body;
                 if(RejectTools)return new HttpResponseMessage(HttpStatusCode.BadRequest);
+                if(Batches.TryDequeue(out var batch)){
+                    object[] Group(bool full,bool rest=false)=>batch.Select((c,k)=>(object)new{
+                        index=k,id=rest?null:"batch_"+Requests+"_"+k,type="function",
+                        function=new{name=rest?null:c.name,arguments=full?c.arguments:rest?c.arguments[3..]:c.arguments[..3]}
+                    }).ToArray();
+                    string Frame(object[] data)=>"data: "+JsonSerializer.Serialize(new{choices=new[]{new{delta=new{tool_calls=data}}}})+"\n\n";
+                    string value=root.GetProperty("stream").GetBoolean()?
+                        Frame(Group(false))+Frame(Group(false,true).Reverse().ToArray())+"data: [DONE]\n\n":
+                        JsonSerializer.Serialize(new{choices=new[]{new{message=new{tool_calls=Group(true)},finish_reason="tool_calls"}}});
+                    return new HttpResponseMessage(Status){Content=new StringContent(value)};
+                }
                 if(Calls.TryDequeue(out var call)){
                     if(!tools.EnumerateArray().Any(t=>t.GetProperty("function").GetProperty("name").GetString()==call.name))
                         throw new Exception("tool schema missing");
+                    string callId=root.GetProperty("tool_choice").GetString()=="auto"?"turn_"+Requests:"call_081";
                     object Tool(string name,string args,string id)=>new{index=0,id,type="function",function=new{name,arguments=args}};
                     string Chunk(object x)=>"data: "+JsonSerializer.Serialize(new{choices=new[]{new{delta=new{tool_calls=new[]{x}}}}})+"\n\n";
                     var response=root.GetProperty("stream").GetBoolean()?
-                        Chunk(Tool(call.name,call.arguments[..3],"call_081"))+Chunk(Tool(null,call.arguments[3..],null))+"data: [DONE]\n\n":
-                        JsonSerializer.Serialize(new{choices=new[]{new{message=new{tool_calls=new[]{Tool(call.name,call.arguments,"call_081")}},finish_reason="tool_calls"}}});
+                        Chunk(Tool(call.name,call.arguments[..3],callId))+Chunk(Tool(null,call.arguments[3..],null))+"data: [DONE]\n\n":
+                        JsonSerializer.Serialize(new{choices=new[]{new{message=new{tool_calls=new[]{Tool(call.name,call.arguments,callId)}},finish_reason="tool_calls"}}});
                     return new HttpResponseMessage(Status){Content=new StringContent(response)};
                 }
             }
             if(root.GetProperty("messages").EnumerateArray().Any(m=>m.GetProperty("role").GetString()=="tool")){
                 var messages=root.GetProperty("messages");
-                if(messages.GetArrayLength()!=4||messages[3].GetProperty("tool_call_id").GetString()!="call_081"||
+                if(root.TryGetProperty("tool_choice",out var choice)&&choice.GetString()=="auto"){
+                    for(int j=2;j<messages.GetArrayLength();){
+                        foreach(var item in messages[j++].GetProperty("tool_calls").EnumerateArray())
+                            if(item.GetProperty("id").GetString()!=messages[j++].GetProperty("tool_call_id").GetString())
+                                throw new Exception("mismatched assistant return");
+                    }
+                }else if(messages.GetArrayLength()!=4||messages[3].GetProperty("tool_call_id").GetString()!="call_081"||
                    messages[2].GetProperty("tool_calls")[0].GetProperty("id").GetString()!="call_081")throw new Exception("mismatched function return");
             }
             var parts=new[]{"<thi","nk>internal</think>[","<轻声",">","]好呀，","我们走吧。"};

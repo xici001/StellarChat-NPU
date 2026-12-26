@@ -132,7 +132,7 @@ internal partial class ChatWindow {
         void Paint(Button b){
             b.Content=enabled?"\uE767":"\uE74F";
             b.SetResourceReference(Button.ForegroundProperty,enabled?"Accent":"Ink");
-            b.ToolTip=enabled?((voiceState.Length==0?"同步朗读已开启":voiceState)+" · 点击关闭并显示全文"):"开启语音回复，文字随声音显示";
+            b.ToolTip=opt.AssistantMode?(enabled?"正在使用同步朗读 · 点击关闭并显示全文":"开启语音，最终汇报随声音显示"):enabled?((voiceState.Length==0?"同步朗读已开启":voiceState)+" · 点击关闭并显示全文"):"开启语音回复，文字随声音显示";
         }
         Paint(SpeakButton);if(orb!=null)Paint(orb.SpeakButton);
         if(PreviewVoice!=null)PreviewVoice.Content=previewing?"停止":"试听";

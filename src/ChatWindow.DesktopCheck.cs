@@ -101,6 +101,28 @@ internal partial class ChatWindow {
             response=await RunAgent(job,new TextBlock(),life.Token,Review);
             check(response.Contains("已输入早安")&&testInputs.Count==3&&testInputs.All(x=>x.Window==editor)&&
                 testInputs.Last().Action.Arg=="早安"&&!fake.Body.Contains("other-private"),"model selects, observes and sends mouse and keyboard steps to one mock application");
+            var compound=new WorkRequest("电脑","打开记事本并写下早安");
+            fake.Steps.Enqueue("""{"Verb":"选择软件","Arg":"画图"}""");
+            response=await RunAgent(compound,new TextBlock(),life.Token,Review);
+            check(testInputs.Count==3&&testLaunches.Count==0&&response.Contains("先启动"),"launch step cannot be silently skipped");
+            fake.Steps.Enqueue("""{"Verb":"打开应用","Arg":"记事本"}""");
+            fake.Steps.Enqueue("""{"Verb":"选择软件","Arg":"画图"}""");
+            response=await RunAgent(compound,new TextBlock(),life.Token,Review);
+            check(testLaunches.SequenceEqual(new[]{editor.Executable})&&testInputs.Count==3&&response.Contains("不一致"),
+                "after launch, a model cannot redirect input to another granted app");
+            fake.Steps.Enqueue("""{"Verb":"打开应用","Arg":"记事本"}""");
+            fake.Steps.Enqueue("""{"Verb":"控件","Arg":""}""");
+            fake.Steps.Enqueue("""{"Verb":"点击","Arg":"#1"}""");
+            fake.Steps.Enqueue("""{"Verb":"输入","Arg":"早安"}""");
+            fake.Steps.Enqueue("""{"Verb":"答复","Arg":"已写下早安"}""");
+            response=await RunAgent(compound,new TextBlock(),life.Token,Review);
+            check(response.Contains("已写下早安")&&testLaunches.Count==2&&testInputs.Count==6&&testInputs.All(t=>t.Window==editor),
+                "launch, inspect, click and enter text stay on one instance");
+            var twin=FakeWindow(3,"notepad",editor.Executable,"second");
+            bool stopped=false;
+            try{ChooseLaunchWindow(new[]{editor,twin},paint);}catch(InvalidOperationException){stopped=true;}
+            check(stopped&&ChooseLaunchWindow(new[]{editor,twin},twin)==twin,"ambiguous windows stop unless explicitly bound");
+            testInputs.RemoveRange(3,3);testLaunches.Clear();
             RevokeApplication(paint.Executable);
             fake.Steps.Enqueue("""{"Verb":"选择软件","Arg":"画图"}""");
             response=await RunAgent(new("电脑","在画图中点击"),new TextBlock(),life.Token,Review);

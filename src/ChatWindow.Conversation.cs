@@ -24,6 +24,7 @@ internal partial class ChatWindow {
         ToBottom();
     }
     void Greeting(){
+        if(opt.AssistantMode){AddTime("助手模式");return;}
         AddTime("初次见面");
         Bubble(card.Format(card.First.Length>0?card.First:"来啦，今天过得怎么样？",opt.CallMe),false,DateTime.Now);
     }
@@ -46,7 +47,7 @@ internal partial class ChatWindow {
     void Draw(Turn tr){
         if(tr.At-separator>TimeSpan.FromMinutes(12))Stamp(tr.At);
         if(tr.User!="")Bubble(tr.User,true,tr.At,tr.Image,tr.Id);
-        if(tr.Reply!="")Bubble(tr.Reply,false,tr.At,false,tr.Id);
+        if(tr.Reply!="")Bubble(tr.Reply,false,tr.At,false,tr.Id,tr.Work||tr.Reply.StartsWith("已调用  ·  "));
     }
     void AddTime(string label){
         var stamp=new TextBlock{Text=label,FontSize=11};
@@ -59,7 +60,7 @@ internal partial class ChatWindow {
         separator=t;
         AddTime((t.Date==DateTime.Today?"今天 ":t.ToString("MM月dd日 "))+t.ToString("HH:mm"));
     }
-    TextBlock Bubble(string text,bool me,DateTime at,bool image=false,long turn=0){
+    TextBlock Bubble(string text,bool me,DateTime at,bool image=false,long turn=0,bool formatted=false){
         var row=new Grid{Margin=new Thickness(0,2,0,13),HorizontalAlignment=me?HorizontalAlignment.Right:HorizontalAlignment.Left};
         {
             var bg=new Border{Width=38,Height=38,HorizontalAlignment=me?HorizontalAlignment.Right:HorizontalAlignment.Left,VerticalAlignment=VerticalAlignment.Top,Background=Color("#FFDFE9"),BorderThickness=new Thickness(1),BorderBrush=Brushes.White,CornerRadius=new CornerRadius(19)};
@@ -78,7 +79,12 @@ internal partial class ChatWindow {
         if(image)col.Children.Add(new TextBlock{Text="▧  本轮分享过画面",Margin=new Thickness(0,0,0,4),FontSize=11,Foreground=Color("#FFE5F7")});
         var t=new TextBlock{Text=text,TextWrapping=TextWrapping.Wrap,FontSize=14.5,LineHeight=24,Tag=turn};
         t.SetResourceReference(TextBlock.ForegroundProperty,me?"OwnInk":"Ink");
+        if(!me){t.Text=SplitSteps(t,text);col.Children.Add(WorkflowBlock(t));}
         col.Children.Add(t);
+        if(!me&&formatted){
+            ReportView.SetReport(t,turn==0?"":t.Text);
+            col.Children.Add(new ReportView(t,t));
+        }
         var menu=new ContextMenu();
         var copy=new MenuItem{Header="复制这条消息"};copy.Click+=(_,_)=>{try{Clipboard.SetText(t.Text);}catch{ShowNotice("剪贴板正忙，请稍后重试。");}};
         var remember=new MenuItem{Header="写进记忆…"};
@@ -86,7 +92,7 @@ internal partial class ChatWindow {
         menu.Items.Add(copy);menu.Items.Add(remember);
         if(!me){
             var read=new MenuItem{Header="朗读这条消息"};
-            read.Click+=(_,_)=>{if(!busy)_=SpeakReply(t.Text,opt.Current);};
+            read.Click+=(_,_)=>{if(!busy)_=SpeakReply(formatted?ReportSpeech(null,t.Text):t.Text,opt.Current);};
             menu.Items.Add(read);
         }
         var del=new MenuItem{Header="删除这条消息"};
@@ -108,7 +114,7 @@ internal partial class ChatWindow {
     }
     void SetBusy(bool b){
         busy=b;SendText.Text=b?"停止":"发送";SendIcon.Text=b?"\uE71A":"\uE724";
-        WorkButton.IsEnabled=Eye.IsEnabled=MemBtn.IsEnabled=SettingsBtn.IsEnabled=!b;SetStatus();
+        WorkButton.IsEnabled=SlimMode.IsEnabled=QuickPolicy.IsEnabled=Eye.IsEnabled=MemBtn.IsEnabled=SettingsBtn.IsEnabled=!b;SetStatus();
     }
     async void SendClick(object s,RoutedEventArgs e){
         CancelMicrophone();
@@ -132,31 +138,59 @@ internal partial class ChatWindow {
         return Regex.Split(text,@"\n(?:对方|用户|\{\{user\}\}|User)\s*[：:]")[0].Trim();
     }
     async Task Talk(string msg,byte[] shot,bool auto){
-        if(busy||exiting||UsingApi&&auto)return;
+        if(busy||exiting||(UsingApi||opt.AssistantMode)&&auto)return;
         if(!micReply)CancelMicrophone();
         if(!auto)StopSpeech(false);
-        if(!opt.AssistantMode&&!auto&&WorkRequest.Explicit(msg)&&WorkRequest.Parse(msg)!=null){
+        bool chatOnly=!auto&&ChatOnly.IsMatch(msg);
+        if(chatOnly){
+            msg=ChatOnly.Replace(msg,"",1).Trim();
+            if(msg==""&&shot==null){ShowNotice("请在 /聊天 后写下想说的话。");return;}
+        }
+        bool manual=!auto&&!chatOnly&&ManualAgent.IsMatch(msg);
+        bool automatic=!auto&&!chatOnly&&shot==null&&opt.External?.Active!=null&&
+            opt.External.Mode==HandoffMode.Auto&&!WorkRequest.Explicit(msg);
+        PausedWork paused=null;
+        if(!auto&&!chatOnly&&shot==null&&ContinueTask(msg)&&(opt.AssistantMode||opt.External?.Active!=null)){
+            try{paused=db.Paused();}
+            catch{ShowNotice("暂时无法读取上次的进度，请核对任务记录后再试。");return;}
+            if(!opt.AssistantMode&&!ExternalPause(paused))paused=null;
+        }
+        Handoff transfer=null;
+        if(manual||automatic&&paused==null||ExternalPause(paused)){
+            var decision=await ResolveHandoff(msg,shot!=null,manual,automatic,paused);
+            if(decision.stop||exiting)return;
+            transfer=decision.handoff;
+        }
+        if(transfer==null&&!chatOnly&&!opt.AssistantMode&&!auto&&WorkRequest.Explicit(msg)&&WorkRequest.Parse(msg)!=null){
             ShowNotice("陪伴模式已暂停工作工具。这条指令没有发送。点「陪伴模式」可切换到助手模式。");
             if(Input.Text.Length==0)Input.Text=msg;
             return;
         }
-        var job=!opt.AssistantMode||auto||shot!=null?null:WorkRequest.Parse(msg);
-        bool sync=!auto&&CanRead&&job?.Private!=true;
+        bool agent=transfer!=null||opt.AssistantMode&&!auto&&!chatOnly&&(!automatic||paused!=null);
+        if(paused!=null&&transfer==null&&!CanContinue(paused))return;
+        string goal=paused?.Goal??msg;
+        var job=transfer!=null?new WorkRequest(ExternalVerb,transfer.Task):agent&&shot==null?AssistantRequest(goal):null;
+        workRun=job==null?null:new WorkRun(paused);
+        if(paused!=null&&CanReuseReads&&pausedReads.Db==db&&pausedReads.Id==paused.Last){
+            workRun.Evidence.AddRange(pausedReads.Items);
+            workRun.QueryEvidence=pausedReads.Query;
+        }
+        bool sync=!agent&&!auto&&CanRead;
         if(sync)speech.Prime(opt.Current);
         if(History.Children.Count>175)Reload();
         ClearNotice(null,null);
         sending=CancellationTokenSource.CreateLinkedTokenSource(life.Token);
         var ct=sending.Token;last=DateTime.Now;
-        if(job==null&&Regex.IsMatch(msg,"别打扰|不要打扰|安静一下|别发消息|晚安|睡觉了")){opt.Snooze=last.AddHours(8);opt.Save();}
+        if(!agent&&Regex.IsMatch(msg,"别打扰|不要打扰|安静一下|别发消息|晚安|睡觉了")){opt.Snooze=last.AddHours(8);opt.Save();}
+        declinedThinking=false;
         SetBusy(true);Stamp(last);
         TextBlock userBlock=null;
         if(!auto)userBlock=Bubble(msg,true,last,shot!=null);
         else if(shot!=null)AddTime("看屏陪伴 · 已分享所选区域");
-        var targetBlock=Bubble("···",false,last);targetBlock.SetResourceReference(TextBlock.ForegroundProperty,"Accent");ToBottom();
-        bool escape=!preview&&job!=null&&(job.Desktop||job.Verb is "电脑" or "工作")&&RegisterHotKey(hwnd,505,0x4000,0x1B);
+        var targetBlock=Bubble("···",false,last,formatted:agent);targetBlock.SetResourceReference(TextBlock.ForegroundProperty,"Accent");ToBottom();
+        bool escape=!preview&&job!=null&&(transfer!=null||job.Desktop||job.WindowView||job.Verb is "电脑" or "工作" or "助手")&&RegisterHotKey(hwnd,505,0x4000,0x1B);
         try{
-            string direct=job==null?null:await RunWork(job,targetBlock,ct,question:msg);
-            if(job==null&&ScreenTool.AllowedForTurn(ScreenEnabled,auto,shot!=null,msg)){
+            if(!chatOnly&&transfer==null&&paused==null&&(job==null||job.Verb=="助手"&&WorkRequest.Parse(msg)==null)&&ScreenTool.AllowedForTurn(ScreenEnabled,auto,shot!=null,msg)){
                 shot=await ReadForQuestion(msg,targetBlock,ct);
                 if(shot!=null&&userBlock?.Parent is StackPanel stack){
                     var tag=new TextBlock{Text="▧  按需看屏 · 已取一帧",FontSize=11,Margin=new Thickness(0,0,0,4)};
@@ -165,10 +199,14 @@ internal partial class ChatWindow {
                 }
             }
             ct.ThrowIfCancellationRequested();
+            string direct=transfer!=null?await RunHandoff(transfer,targetBlock,ct):
+                job==null||shot!=null?null:await RunTurn(job,goal,targetBlock,ct);
+            ct.ThrowIfCancellationRequested();
             var screenText=shot==null?null:await Task.Run(()=>Grab.Text(shot),ct);
             ct.ThrowIfCancellationRequested();
             var mood="";
-            var messages=job==null?await Task.Run(()=>db.Build(card,opt,msg,shot,auto,out mood,screenText),ct):null;
+            var messages=agent?(shot==null?null:AssistantImage(msg,shot,screenText)):
+                await Task.Run(()=>db.Build(card,opt,msg,shot,auto,out mood,screenText),ct);
             ct.ThrowIfCancellationRequested();
             targetBlock.SetResourceReference(TextBlock.ForegroundProperty,"Ink");
             var benchmark=Stopwatch.StartNew();
@@ -193,25 +231,44 @@ internal partial class ChatWindow {
                 }
                 Render(text);
             }
-            string ans=direct??await Reply(messages,part=>UpdateReply(Clean(part),false),ct,shot!=null,
-                auto?110:opt.Style=="简短"?140:330,precise,!auto&&opt.Thinking,targetBlock);
+            var clockResult=transfer==null&&!auto&&shot==null&&(job==null||job.Verb is "助手" or "问答")?WorkSchedule.ClockAnswer(goal):null;
+            string ans=direct??await Reply(messages,part=>{if(clockResult==null&&(!agent||!CanRead))UpdateReply(agent?AgentAnswer(part):Clean(part),false);},ct,shot!=null,
+                agent?1700:auto?110:opt.Style=="简短"?140:330,precise||clockResult!=null,!auto&&ThinkEnabled,targetBlock);
             ct.ThrowIfCancellationRequested();
-            if(job==null)ans=Clean(ans);
-            else if(ans.Length>200)sync=false;
+            if(!agent)ans=Clean(ans);
+            else if(shot!=null)ans=AgentAnswer(ans);
+            ans=WorkSchedule.CheckedAnswer(ans,clockResult);
             if(ans=="")throw new InvalidOperationException("本轮没有生成文字。");
-            UpdateReply(ans,true);
+            string report=agent?SplitSteps(targetBlock,ans):ans;
+            if(agent)ReportView.SetReport(targetBlock,report);
+            if(!agent)UpdateReply(ans,true);
+            else Render(CanRead?"正在准备语音…":report);
             if(!exiting){
-                long id=await Task.Run(()=>job==null?db.Commit(auto?"":msg,ans,shot!=null,opt.Remember,mood):db.CommitWork(msg,ans));
+                bool contextual=agent&&shot==null&&job!=null&&(job.Verb is "助手" or "工作" or "问答"||job.Query)&&
+                    ReportBody(ans) is not (NotGranted or NoShare)&&(!ans.StartsWith("工作台 ·")||ans==WindowNotFound);
+                bool finish=paused!=null&&workRun?.HandoffFailed!=true&&report is not (NotGranted or NoShare)&&!report.StartsWith("工作台 ·")&&!report.StartsWith("内置文件工具已关闭");
+                // A later denial must not lose operations already performed since resuming.
+                var retry=paused!=null&&!finish&&workRun.Steps.Count>0?paused with {Steps=workRun.AllSteps()}:null;
+                bool image=shot!=null||job?.WindowView==true&&ans.StartsWith("已调用  ·  ");
+                long id=await Task.Run(()=>agent?db.CommitWork(msg,ans,contextual,image,retry,finish?paused.Last:0):
+                    db.Commit(auto?"":msg,ans,shot!=null,opt.Remember,mood));
+                if(finish||retry!=null)pausedReads=default;
                 lastTurnUsedTool=toolTurn;
                 targetBlock.Tag=id;if(userBlock!=null)userBlock.Tag=id;
                 if(auto){opt.LastHello=DateTime.Now;opt.Save();}
-                if(!auto&&opt.Remember&&Regex.IsMatch(msg,"记住|记一下|记好|别忘"))MemBtn.ToolTip="可以在这里确认或修正记忆";
+                if(agent&&(!CanRead||ct.IsCancellationRequested||!AnnounceReport(job,report,Render)))Render(report);
+                if(!agent&&!auto&&opt.Remember&&Regex.IsMatch(msg,"记住|记一下|记好|别忘"))MemBtn.ToolTip="可以在这里确认或修正记忆";
                 if(!exiting)Notify();
             }
         }catch(LookUnavailable ex){
             if(!exiting){Reload();if(Input.Text.Length==0)Input.Text=msg;ShowNotice(ex.Message);}
-        }catch(OperationCanceledException){
-            if(!exiting){Reload();if(!auto&&Input.Text.Length==0)Input.Text=msg;ShowNotice(job!=null?"操作已中断。已完成的修改不会撤销，重试前请先核对。":ct.IsCancellationRequested?"已停止，未保存本轮对话。":"本轮超时，请重试。");}
+        }catch(Exception interrupted) when(interrupted is OperationCanceledException||agent&&ct.IsCancellationRequested){
+            if(!exiting&&agent)
+                SavePause(msg,!ct.IsCancellationRequested,userBlock,targetBlock,shot!=null||toolTurn||readingScreen,transfer);
+            else if(!exiting){
+                Reload();if(!auto&&Input.Text.Length==0)Input.Text=msg;
+                ShowNotice(ct.IsCancellationRequested?"已停止，未保存本轮对话。":"本轮超时，请重试。");
+            }
         }catch(Exception ex){
             if(!exiting){
                 Paths.Log("发送失败 "+ex.GetType().Name+(job==null?" "+Paths.Clip(ex.Message,130):""));
@@ -221,7 +278,7 @@ internal partial class ChatWindow {
         }finally{
             if(escape)UnregisterHotKey(hwnd,505);
             if(toolTurn&&shot!=null)Array.Clear(shot);
-            toolTurn=readingScreen=false;
+            workRun=null;toolTurn=readingScreen=false;
             sending?.Dispose();sending=null;last=DateTime.Now;
             if(!exiting){SetBusy(false);if(Scroll.ScrollableHeight-Scroll.VerticalOffset<100)ToBottom();}
         }
@@ -232,7 +289,7 @@ internal partial class ChatWindow {
     }
     void DetachClick(object s,RoutedEventArgs e){
         picture=null;Thumb.Source=null;Attachment.Visibility=Visibility.Collapsed;orb?.SetPhoto(null);
-        Hint.Text="想对"+card.Name+"说点什么…";
+        Hint.Text=ChatHint;
     }
     async Task SelectPicture(bool watch){
         if(UsingApi&&(watch||!opt.Api.AllowImage)){ShowNotice("API 模式下请先在设置中允许手动发图。");return;}
@@ -250,7 +307,7 @@ internal partial class ChatWindow {
                 Eye.Content="停止看屏";SetStatus();ShowNotice("已开启 30 分钟陪伴。目标窗口在前台时，每 8 分钟查看一次所选区域。");
             }else{
                 picture=sel.bytes;using var mem=new MemoryStream(picture);Thumb.Source=ImageFor(mem,160);Attachment.Visibility=Visibility.Visible;orb?.SetPhoto(Thumb.Source);
-                Hint.Text="问问她这张画面，或直接发送…";
+                Hint.Text=opt.AssistantMode?"说明需要分析的画面内容…":"问问她这张画面，或直接发送…";
             }
         }catch(Exception ex){ShowNotice("画面选取失败。"+ex.Message);}
         finally{
@@ -273,7 +330,7 @@ internal partial class ChatWindow {
     }
     async Task Tick(){
         if(opt.AssistantMode&&!exiting&&!busy&&!selecting&&!Confirming&&!requestingDisplay&&microphone==null&&CheckDue())return;
-        if(UsingApi||exiting||microphone!=null)return;var now=DateTime.Now;
+        if(opt.AssistantMode||UsingApi||exiting||microphone!=null)return;var now=DateTime.Now;
         if(watchUntil!=DateTime.MinValue&&now>=watchUntil)StopWatch();
         if(busy||speech.Playing||selecting||Confirming||InManager||requestingDisplay||Overlay.IsVisible||picture!=null||Input.Text.Length>0||!engine.Loaded)return;
         if(watchUntil>now&&now>=nextWatch){

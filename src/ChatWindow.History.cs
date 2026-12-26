@@ -113,6 +113,7 @@ internal partial class ChatWindow {
         if(count==0)return;
         try{
             if(clear)db.ClearConversation();else db.RemoveMessages(keys);
+            pausedReads=default;
             last=DateTime.Now;lastTurnUsedTool=false;marked.Clear();Reload();
             if(InManager){
                 RenderMessagePage();ListNotes();

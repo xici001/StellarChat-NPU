@@ -36,6 +36,7 @@ internal partial class ChatWindow {
         bool follow=Scroll.ScrollableHeight-Scroll.VerticalOffset<65;
         clearMode=clear;
         HeroArt.Visibility=clear?Visibility.Collapsed:Visibility.Visible;
+        WorkButton.Visibility=HeroArt.Visibility;
         SlimTitle.Visibility=clear?Visibility.Visible:Visibility.Collapsed;
         HeroRow.Height=new GridLength(clear?60:158);
         WindowEdge.BorderThickness=new Thickness(clear?5:1);
@@ -71,6 +72,12 @@ internal partial class ChatWindow {
     void FitGlass(object sender,SizeChangedEventArgs e){
         var icons=e.NewSize.Width<422?Visibility.Collapsed:Visibility.Visible;
         EyeIcon.Visibility=MemoryIcon.Visibility=SendIcon.Visibility=icons;
+        bool compact=e.NewSize.Width<464;
+        OrbCaption.Visibility=compact?Visibility.Collapsed:Visibility.Visible;
+        OrbButton.Width=compact?30:72;
+        double available=e.NewSize.Width-(compact?254:296);
+        SlimName.MaxWidth=Math.Clamp(available-85,30,112);
+        SlimState.MaxWidth=Math.Max(80,available-12);
         double radius=WindowState==WindowState.Maximized?0:17;
         var host=(FrameworkElement)sender;
         host.Clip=new RectangleGeometry(new Rect(e.NewSize),radius,radius);

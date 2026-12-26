@@ -29,6 +29,24 @@ internal static class ContextBudget {
         foreach(var part in pieces.OrderByDescending(p=>p.rank).ThenByDescending(p=>p.index)){Add(part);if(left<15)break;}
         return Paths.Clip(string.Join(" … ",chosen.Values),limit);
     }
+    // Keep the complete line that maps a requested port or identifier to a
+    // module. General words like "项目" otherwise crowd out the relevant row.
+    internal static string TaskSummary(string body,string goal,int limit){
+        if(body.Length<=limit)return body;
+        var ids=Regex.Matches(goal,@"(?<!\d)\d{3,8}(?!\d)|[A-Za-z][A-Za-z0-9._-]{4,}")
+            .Select(m=>m.Value).Distinct(StringComparer.OrdinalIgnoreCase).Take(12).ToArray();
+        if(ids.Length==0)return Extract(body,goal,limit);
+        var numbers=ids.Where(id=>char.IsDigit(id[0])).ToHashSet();
+        var rows=body.Split('\n',StringSplitOptions.RemoveEmptyEntries)
+            .Select(line=>(line,number:numbers.Count>0&&Regex.Matches(line,@"\d+").Any(m=>numbers.Contains(m.Value))))
+            .Where(x=>x.number||ids.Any(id=>!char.IsDigit(id[0])&&x.line.Contains(id,StringComparison.OrdinalIgnoreCase)))
+            .OrderByDescending(x=>x.number).ThenByDescending(x=>x.line.Contains('|')).Take(2).Select(x=>x.line).ToArray();
+        if(rows.Length==0)return Extract(body,goal,limit);
+        var detail=Paths.Clip(string.Join("\n",rows),Math.Min(330,limit-75));
+        string rest=body;
+        foreach(string row in rows)rest=rest.Replace(row,"",StringComparison.Ordinal);
+        return detail+"\n"+Extract(rest.Trim(),goal,limit-detail.Length-1);
+    }
     internal static string History(IEnumerable<Turn> older,string question,int limit){
         var terms=Terms(question);
         var candidates=older.Where(t=>!t.Image).SelectMany(t=>new[]{(mine:true,text:t.User),(mine:false,text:t.Reply)}

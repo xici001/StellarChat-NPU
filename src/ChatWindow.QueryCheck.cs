@@ -76,9 +76,9 @@ internal partial class ChatWindow {
             }
             using(var response=JsonDocument.Parse(fake.Body)){
                 var lines=response.RootElement.GetProperty("messages");
-                check(lines[0].GetProperty("content").GetString().Contains(card.Name)&&
+                check(lines[0].GetProperty("content").GetString().Contains(AgentRole)&&!lines[0].GetProperty("content").GetString().Contains(card.Name)&&
                     lines[3].GetProperty("content").GetString().Contains(filename)&&text==final&&reads==2&&permissions==1&&fake.Requests==before+2,
-                    "split native tool call, matched tool result and role-based answer");
+                    "split native tool call, matched tool result and independent assistant answer");
             }
             opt.WorkFiles=false;opt.WorkFolder="";
             fake.Calls.Enqueue(("list_directory",args));fake.Steps.Enqueue(final);
@@ -106,7 +106,7 @@ internal partial class ChatWindow {
             fake.RejectTools=false;
             fake.Calls.Enqueue(("list_directory",args));fake.Steps.Enqueue(final);
             await Talk(request,null,false);
-            check(reads==6&&db.Recent().Last().Reply==final&&fake.Body.Contains(filename),"full policy completes model call and analysis without prompts");
+            check(reads==6&&ReportBody(db.Recent().Last().Reply)==final&&db.Recent().Last().Reply.StartsWith("已调用  ·  目录")&&fake.Body.Contains(filename),"full policy completes model call and analysis without prompts");
         }finally{
             opt.Api.Stream=true;fake.RejectTools=false;opt.WorkFiles=true;opt.WorkFolder=root;observeQuery=null;
         }

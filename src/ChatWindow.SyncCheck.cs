@@ -16,10 +16,56 @@ internal partial class ChatWindow {
         }
         try{
             opt.Reach=false;opt.Thinking=false;opt.OfferScreenTool=false;
-            ShowActivated=false;ShowInTaskbar=false;Left=-16000;Top=-16000;
+            firstFocus=false;ShowActivated=false;ShowInTaskbar=false;Left=-16000;Top=-16000;
             new WindowInteropHelper(this).EnsureHandle();Show();await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
             speech.TestingSilent=true;
+            if(Environment.GetCommandLineArgs().Contains("--exit-check")){
+                ToTray();
+                Check(!IsVisible,"close to tray");
+                RestoreWindow();
+                Check(IsVisible,"restore from tray");
+                using var fault=life.Token.Register(()=>throw new FileNotFoundException("exit-check-simulated"));
+                using var request=new CancellationTokenSource();
+                sending=request;
+                ExitApp();
+                Check(request.IsCancellationRequested,"cleanup continues after a missing dependency");
+                Check(File.ReadAllText(Paths.D(@"logs\app.log")).Contains("exit-check-simulated"),"cleanup failure logged");
+                Check(File.Exists(Options.FileName),"settings saved");
+                Log("PASS");return;
+            }
             VerifyAvatars(Check);
+            if(Environment.GetCommandLineArgs().Contains("--delegate-check")){
+                await VerifyHandoff(Check);Log("PASS");return;
+            }
+            if(Environment.GetCommandLineArgs().Contains("--command-check")){
+                await VerifyCommandReport(Check);Log("PASS");return;
+            }
+            if(Environment.GetCommandLineArgs().Contains("--delivery-check")){
+                await VerifyDelivery(Check);Log("PASS");return;
+            }
+            if(Environment.GetCommandLineArgs().Contains("--resume-check")){
+                await VerifyResume(Check);Log("PASS");return;
+            }
+            if(Environment.GetCommandLineArgs().Contains("--workspace-check")){
+                await VerifyWorkspaceEntry(Check);Log("PASS");return;
+            }
+            if(Environment.GetCommandLineArgs().Contains("--format-check")){
+                await VerifyFormat(Check);Log("PASS");return;
+            }
+            if(Environment.GetCommandLineArgs().Contains("--repair-check")){
+                await VerifyRepairs(Check,Log);Log("PASS");return;
+            }
+            if(Environment.GetCommandLineArgs().Any(a=>a is "--assistant-check" or "--assistant-local")){
+                await VerifyAssistant(Check,Log);Log("PASS");return;
+            }
+            if(Environment.GetCommandLineArgs().Any(a=>a is "--route-test" or "--launch-examples")){
+                int bad=0;
+                void Result(bool ok,string label){if(!ok)bad++;Log((ok?"OK ":"FAIL ")+label);}
+                if(Environment.GetCommandLineArgs().Contains("--route-test"))VerifyRoutes(Result);
+                if(Environment.GetCommandLineArgs().Contains("--launch-examples"))await LaunchExamples(Result);
+                if(bad!=0)throw new Exception($"Failed cases: {bad}");
+                Log("PASS");return;
+            }
             if(Environment.GetCommandLineArgs().Contains("--launcher-check")){
                 await VerifyLauncherSetup(Check);Log("PASS");return;
             }
